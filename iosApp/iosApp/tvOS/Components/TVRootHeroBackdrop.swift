@@ -244,7 +244,15 @@ struct TVRootHeroBackdrop: View {
             }
             .frame(width: artworkSize.width, height: artworkSize.height)
             .clipped()
-            .mask { TVBackdropArtworkFadeMask() }
+            .mask {
+                if AppleDecodeCapabilities.isAppleTVHD {
+                    TVBackdropArtworkFadeMask()
+                } else {
+                    // Both fades stay fixed while the images crossfade. Flatten
+                    // them together so the renderer can reuse a single mask.
+                    TVBackdropArtworkFadeMask().drawingGroup()
+                }
+            }
             // Anchor the art block to the screen's top-right corner; the
             // mask keeps only that corner opaque, so the corner reads as
             // fully painted with no gap and the art dissolves inward.

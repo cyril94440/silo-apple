@@ -1,0 +1,22 @@
+name: tvOS simulator checks
+on:
+  push:
+    branches: [lab/tvos-simulator]
+permissions:
+  contents: read
+jobs:
+  tvos:
+    if: github.repository == 'cyril94440/silo-apple'
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash scripts/tvos-lab.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: tvos-results
+          path: results/
+          retention-days: 3

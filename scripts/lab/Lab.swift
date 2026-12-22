@@ -59,9 +59,12 @@ final class LabArtwork: URLProtocol {
     var start = CACurrentMediaTime()
     var lastFocus = CACurrentMediaTime()
     var events = [[String: Any]]()
-    var logfile: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("lab.json")
-    }
+    let logfile: URL = {
+        guard let value = ProcessInfo.processInfo.environment["SILO_LAB_RUN"],
+              let id = UUID(uuidString: value) else { fatalError("Missing simulator run ID") }
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("lab-\(id.uuidString).json")
+    }()
     func hit(_ key: String) { counts[key, default: 0] += 1 }
     func elapsed(_ key: String, _ origin: CFTimeInterval) {
         costs[key, default: []].append(Int((CACurrentMediaTime() - origin) * 1e6))
@@ -92,8 +95,12 @@ final class LabArtwork: URLProtocol {
     }
     func flush() {
         let payload: [String: Any] = ["focus": focus, "events": events, "counts": counts, "us": costs]
-        try? JSONSerialization.data(withJSONObject: payload, options: .sortedKeys).write(
-            to: logfile, options: .atomic)
+        do {
+            try JSONSerialization.data(withJSONObject: payload, options: .sortedKeys).write(
+                to: logfile, options: .atomic)
+        } catch {
+            fatalError("Could not save lab results. \(error)")
+        }
     }
 }
 
@@ -157,7 +164,13 @@ struct LabScreen: View {
     static let gridItems = (0..<601).map { item($0) }
     var body: some View {
         Group {
-            if CommandLine.arguments.contains("-labMutation") || CommandLine.arguments.contains("-labThumbMutation") {
+            if CommandLine.arguments.contains("-labSettings") {
+                TVSettingsView()
+            } else if CommandLine.arguments.contains("-labEpisodes") {
+                LabEpisodeRow()
+            } else if CommandLine.arguments.contains("-labDiscovery") {
+                TVRequestsPage(mode: .hub, focusRequest: 1)
+            } else if CommandLine.arguments.contains("-labMutation") || CommandLine.arguments.contains("-labThumbMutation") {
                 LabMutation(thumb: CommandLine.arguments.contains("-labThumbMutation"))
             } else if CommandLine.arguments.contains("-labScope") {
                 VStack {

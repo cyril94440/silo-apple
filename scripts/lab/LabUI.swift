@@ -12,11 +12,19 @@ import XCTest
     func press(_ direction: XCUIRemote.Button, _ n: Int = 1) {
         for _ in 0..<n { remote.press(direction) }
     }
+    private func launch(_ app: XCUIApplication) {
+        let run = UUID().uuidString
+        app.launchEnvironment["SILO_LAB_RUN"] = run
+        XCTContext.runActivity(named: "Lab result lab-\(run).json") { _ in
+            app.launch()
+        }
+    }
+
     func start(_ mode: String) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-lab", mode, "-perfHitchLog", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launch()
+        launch(app)
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 25))
         Thread.sleep(forTimeInterval: 2)
         return app
@@ -186,7 +194,7 @@ import XCTest
     func testFrench() {
         let app = XCUIApplication()
         app.launchArguments = ["-lab", "-labRows", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
-        app.launch()
+        launch(app)
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 25))
         Thread.sleep(forTimeInterval: 2)
         capture("91-fr-start")
@@ -260,5 +268,58 @@ import XCTest
         press(.menu)
         capture("14-dismiss")
         XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    private func route(_ scenario: String, _ steps: String, pause: Double) {
+        let app = start("-lab" + scenario)
+        var shot = 0
+        for step in steps {
+            guard app.state == .runningForeground else {
+                XCTFail("The fixture left the foreground")
+                return
+            }
+            switch step {
+            case "*":
+                shot += 1
+                capture(scenario + "-" + String(format: "%02d", shot))
+            case " ": Thread.sleep(forTimeInterval: 0.65)
+            case "R": press(.right)
+            case "L": press(.left)
+            case "D": press(.down)
+            case "U": press(.up)
+            case "X": press(.select)
+            case "P": press(.playPause)
+            default: XCTFail("Unknown command")
+            }
+            Thread.sleep(forTimeInterval: pause)
+        }
+        Thread.sleep(forTimeInterval: 1.4)
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    func testFastRow() {
+        route("Rows", String(repeating: "RRRRRRRRRRRRRRLLLLLLLLLLLLLL", count: 2), pause: 0)
+    }
+
+    func testFastVertical() {
+        route("Rows", String(repeating: "DDDDDDDDDDUUUUUUUUUU", count: 2), pause: 0.13)
+    }
+
+    func testEpisodes() {
+        route("Episodes", "*RRRRRRRR*LLLL*X*R*P*", pause: 0.12)
+    }
+
+    func testDiscovery() {
+        route("Discovery", "DDDDDDDDDD RRRRRRRRRRRRRRLLLLLLLLLLLLLL UUUUUUUUUU", pause: 0.08)
+    }
+
+    func testRefresh() {
+        route("Discovery", "*RRRR*D*RR*P *R*P *R*P *L*D*U*", pause: 0.25)
+    }
+
+    func testPanes() {
+        let playback = String(repeating: "D", count: 20) + String(repeating: "U", count: 20)
+        let subtitles = String(repeating: "D", count: 24) + String(repeating: "U", count: 24)
+        route("Settings", "DDR *" + playback + "* LDR *" + subtitles + "* LUUU*", pause: 0.15)
     }
 }

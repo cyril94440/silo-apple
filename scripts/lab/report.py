@@ -42,6 +42,18 @@ def report(path, first):
             f"{len(focus) - 1 - matches} extra events, last card {focus[-1]}"
         )
         print(counts.get("thumb", 0) + counts.get("poster", 0), "card evaluations")
+    if path.parent.name == "Steady":
+        # The first three Right presses move between already visible cards.
+        events = result["events"][:4]
+        if [event["key"] for event in events] == ["id-0", "id-1", "id-2", "id-3"]:
+            before, after = events[0]["counts"], events[3]["counts"]
+            delta = {
+                name: after.get(name, 0) - before.get(name, 0)
+                for name in ("row", "thumb", "caption")
+            }
+            print("First three moves, evaluations since initial focus", delta)
+        else:
+            print("The initial sequence differs, skipping the three-move comparison")
     if frames:
         p95 = frames[math.ceil(len(frames) * 0.95) - 1]
         print(

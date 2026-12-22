@@ -3,10 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"/..
 revision=$(git rev-parse --verify --end-of-options "${1:?Pass a commit or branch name}^{commit}")
-out=${2:-"$PWD/results/$revision"}
+out=${2:-"$PWD/output/tvos-lab/$revision"}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
-if [[ -e "$out/build.log" ]]; then
+if [[ -n "$(find "$out" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
     echo "Choose a fresh output directory." >&2
     exit 2
 fi
@@ -37,7 +37,7 @@ echo "$device $runtime" >>"$out/toolchain.txt"
 dd="$base/DerivedData"
 args=(-scheme Lab -configuration Release -project Silo.xcodeproj -destination "id=$tv"
       -derivedDataPath "$dd" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
-      ONLY_ACTIVE_ARCH=YES -parallel-testing-enabled NO)
+      ONLY_ACTIVE_ARCH=YES -parallel-testing-enabled NO -jobs "${JOBS:-4}")
 if [[ -n "${PACKAGES:-}" ]]; then args+=(-clonedSourcePackagesDirPath "$PACKAGES"); fi
 if ! xcodebuild build-for-testing "${args[@]}" > "$out/build.log" 2>&1; then
     tail -30 "$out/build.log"

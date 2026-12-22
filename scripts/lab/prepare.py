@@ -5,8 +5,10 @@ from pathlib import Path
 
 root = Path("iosApp")
 lab = Path(__file__).resolve().parent
-assert (root.parent / ".silo-test-copy").is_file()
-assert not (root / "iosApp/tvOS/Lab.swift").exists()
+if not (root.parent / ".silo-test-copy").is_file() or Path(".git").exists():
+    raise SystemExit("Use scripts/tvos-lab.sh to prepare an exported copy.")
+if (root / "iosApp/tvOS/Lab.swift").exists():
+    raise SystemExit("This copy already contains the lab.")
 
 
 def replace(name, old, new, start=""):
@@ -122,6 +124,75 @@ replace(
         }
         #endif""",
 )
+# Render only generated requests in the disposable simulator copy. The
+# fixture supplies its own model contents and performs no server reads.
+shutil.copy(lab / "LabScenarios.swift", root / "iosApp/tvOS")
+requests = "tvOS/Screens/Requests/TVRequestsPage.swift"
+replace(
+    requests,
+    "    @State private var hasLoaded = false",
+    "    @State private var hasLoaded = false\n    @State private var labRevision = 0",
+)
+replace(
+    requests,
+    "        RequestsAccessGate(onBack: onTopMenuFocusRequest) { authorizedContent }",
+    """        if CommandLine.arguments.contains("-labDiscovery") {
+            authorizedContent
+        } else {
+            RequestsAccessGate(onBack: onTopMenuFocusRequest) { authorizedContent }
+        }""",
+)
+replace(
+    requests,
+    "        .task { await load() }",
+    """        .task {
+            if CommandLine.arguments.contains("-labDiscovery") {
+                hub.installLab(revision: 0)
+                hasLoaded = true
+            } else {
+                await load()
+            }
+        }
+        .onPlayPauseCommand {
+            labRevision += 1
+            hub.installLab(revision: labRevision)
+        }""",
+)
+replace(
+    requests,
+    "            lastFocusedKey = key",
+    '            LabStats.shared.mark(key)\n            lastFocusedKey = key',
+)
+replace(
+    "Screens/Requests/Hub/RequestsHubViewModel.swift",
+    "    private(set) var carousels: [RequestCarousel] = []",
+    """    private(set) var carousels: [RequestCarousel] = []
+    func installLab(revision: Int) {
+        carousels = LabRequests.carousels(revision: revision)
+    }""",
+)
+settings = "tvOS/Screens/Settings/TVSettingsView.swift"
+replace(
+    settings,
+    "            await viewModel.loadSettings()\n            await diagnosticsModel.load(profile: viewModel.activeProfile)",
+    """            guard !CommandLine.arguments.contains("-labSettings") else { return }
+            await viewModel.loadSettings()
+            await diagnosticsModel.load(profile: viewModel.activeProfile)""",
+)
+for source in ["railFocus", "detailFocus"]:
+    marker = f"        .onChange(of: {source}) {{ _, focus in"
+    replace(
+        settings,
+        marker,
+        marker + '\n            if let focus { LabStats.shared.mark(String(describing: focus)) }',
+    )
+for filename, view, key in [
+    ("tvOS/Screens/Settings/TVPlaybackSettingsView.swift", "TVPlaybackSettingsPane", "playback"),
+    ("tvOS/Screens/Settings/TVSubtitleSettingsView.swift", "TVSubtitleSettingsPane", "subtitles"),
+    ("tvOS/Screens/Detail/TVEpisodeRail.swift", "TVEpisodeCard", "episodeCard"),
+    ("Screens/Requests/Components/RequestMediaCard.swift", "RequestMediaCard", "requestCard"),
+]:
+    trackBody(filename, key, "struct " + view + ": View")
 proj = root / "project.yml"
 text = proj.read_text().replace(
     "\nschemes:\n",
@@ -138,7 +209,7 @@ text = proj.read_text().replace(
         TEST_TARGET_NAME: SiloTV
         GENERATE_INFOPLIST_FILE: YES
         SDKROOT: appletvos
-        SUPPORTED_PLATFORMS: "appletvos appletvsimulator"
+        SUPPORTED_PLATFORMS: "appletvsimulator"
 schemes:
   Lab:
     build:

@@ -123,6 +123,8 @@ struct MediaRow: View {
 
     @FocusState private var focusedItemId: String?
     #if os(tvOS)
+    private let cardInputs = TVRowCardInputs()
+
     /// Each focus token is applied once. Tracked so the claim works on a
     /// freshly-mounted row too (the Skyline section pager swaps the row's
     /// identity per page, so the kick has to land on `onAppear`, not only
@@ -477,8 +479,17 @@ struct MediaRow: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: HorizontalMediaRailLayout.cardAlignment, spacing: cardSpacing) {
                 ForEach(items) { item in
+                    #if os(tvOS)
+                    TVRowCard(
+                        inputs: cardInputs,
+                        context: locale,
+                        isFocused: focusedItemId == item.contentId
+                    ) {
+                        mediaCard(for: item)
+                    }
+                    .equatable()
+                    #else
                     mediaCard(for: item)
-                        #if !os(tvOS)
                         .onAppear {
                             if let index = items.firstIndex(where: { $0.id == item.id }) {
                                 warmCards(after: index)
@@ -491,7 +502,7 @@ struct MediaRow: View {
                         .onDisappear {
                             DetailPrewarmer.shared.withdraw(.rowCard(item, libraryId: browseLibraryId))
                         }
-                        #endif
+                    #endif
                 }
                 if let onExploreAll, !items.isEmpty {
                     SectionExploreAllCard(
@@ -556,8 +567,7 @@ struct MediaRow: View {
                 restoreFocusAfterItemRemoval(from: oldIds, to: newIds)
             }
         }
-        // Reading the ID here rebuilds the entire strip on every horizontal
-        // move. Only the player's Next Up strip needs to observe focus loss.
+        // Only the player's Next Up strip scrolls home when focus leaves.
         .onChange(of: scrollsToFirstItemWhenFocusLeaves && focusedItemId != nil) { _, hasFocus in
             guard !hasFocus else { return }
             scrollToFirstItemIfUnfocused(proxy: rowProxy)
@@ -830,6 +840,27 @@ struct MediaRow: View {
 }
 
 #if os(tvOS)
+/// One per row value. A new row can supply different actions even for the
+/// same item IDs. Keep this as a plain let so parent updates replace it.
+final class TVRowCardInputs: Sendable {}
+
+/// ForEach identifies the item. As focus moves within the same row, skip
+/// building the artwork and menus of cards whose highlight didn't change.
+/// Compare a snapshot since both bindings would read the current focus.
+/// Include any environment values the row uses to build the card in context.
+struct TVRowCard<Context: Equatable & Sendable, Content: View>: View, Equatable {
+    let inputs: TVRowCardInputs
+    let context: Context
+    let isFocused: Bool
+    @ViewBuilder let content: () -> Content
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.inputs === rhs.inputs && lhs.isFocused == rhs.isFocused && lhs.context == rhs.context
+    }
+
+    var body: some View { content() }
+}
+
 /// Observe the shared restoration owner outside the strip, just as we do
 /// the focused card. Moving down one row otherwise redraws every live row.
 struct TVRowRestorationObserver: ViewModifier {
@@ -843,8 +874,8 @@ struct TVRowRestorationObserver: ViewModifier {
     }
 }
 
-/// Observe focus outside the row's body so moving between cards does not
-/// reconstruct the LazyHStack, artwork requests, and context-menu closures.
+/// Deliver focus changes separately from the row's layout. The row can
+/// still update when a card reads its focus binding.
 struct TVRowFocusObserver: ViewModifier {
     let focusedItemId: FocusState<String?>.Binding
     let onItemFocus: (String) -> Void

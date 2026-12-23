@@ -169,7 +169,7 @@ struct TVLibraryBrowseView: View {
                 }
                 guard await SiloAPI.shared.isCurrentOwner(read.auth) else { throw HTTPError.requestIdentityChanged }
                 guard requestGeneration == loadGeneration, !Task.isCancelled else { return }
-                sections = scoped.map(\.section)
+                showSections(scoped.map(\.section))
                 scopeIncomplete = scoped.contains { $0.incomplete }
                 if let scopedCacheKey {
                     ResponseCache.shared.set((sections: sections, incomplete: scopeIncomplete), for: scopedCacheKey)
@@ -178,7 +178,7 @@ struct TVLibraryBrowseView: View {
                 let read = try await StartupContentPrefetcher.fetchLibrarySectionsRead(libraryId: library.id)
                 guard await SiloAPI.shared.isCurrentOwner(read.auth) else { throw HTTPError.requestIdentityChanged }
                 guard requestGeneration == loadGeneration, !Task.isCancelled else { return }
-                sections = read.response.sections
+                showSections(read.response.sections)
             }
         } catch {
             guard requestGeneration == loadGeneration, !Task.isCancelled else { return }
@@ -188,6 +188,11 @@ struct TVLibraryBrowseView: View {
             sectionsError = ErrorState(error)
             scopeIncomplete = mediaScope != nil && !sections.isEmpty
         }
+    }
+
+    /// The page reloads on every appear; the same rows must not redraw it.
+    private func showSections(_ loaded: [ResolvedSection]) {
+        if loaded != sections { sections = loaded }
     }
 }
 

@@ -586,7 +586,8 @@ struct LossyElement<Element: Decodable>: Decodable {
     }
 }
 
-struct ResolvedSection: Codable, Identifiable {
+/// Equatable, so a refresh that brings the same rows doesn't redraw the page.
+struct ResolvedSection: Codable, Identifiable, Equatable {
     /// A row whose cards are collections rather than titles.
     static let collectionPostersType = "collection_posters"
 

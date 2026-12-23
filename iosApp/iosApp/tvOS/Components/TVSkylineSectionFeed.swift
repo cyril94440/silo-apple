@@ -178,7 +178,9 @@ struct TVSkylineSectionFeed: View {
                 // its viewport uses the corrected layout frames above.
                 LazyVStack(alignment: .leading, spacing: SiloTheme.Skyline.rowBandPreviewSpacing) {
                     ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
-                        featuredRow(section, index: index)
+                        let inputs = rowInputs(at: index)
+                        TVSkylineRow(inputs: inputs, content: featuredRow(section, inputs: inputs))
+                            .equatable()
                             .fixedSize(horizontal: false, vertical: true)
                             .id(section.id)
                     }
@@ -203,9 +205,23 @@ struct TVSkylineSectionFeed: View {
         }
     }
 
+    private func rowInputs(at index: Int) -> TVSkylineRowInputs {
+        TVSkylineRowInputs(
+            sections: sections,
+            index: index,
+            contentFocusToken: contentFocusToken,
+            detailReturnFocusRequest: detailReturnFocusRequest,
+            isTopMenuFocused: isTopMenuFocused,
+            locale: locale,
+            displayScale: displayScale
+        )
+    }
+
+    /// Anything read here that can change while the row is mounted belongs in
+    /// `TVSkylineRowInputs`; otherwise the row keeps the old value.
     @ViewBuilder
-    private func featuredRow(_ section: ResolvedSection, index: Int) -> some View {
-        let isFirstRow = index == 0
+    private func featuredRow(_ section: ResolvedSection, inputs: TVSkylineRowInputs) -> some View {
+        let isFirstRow = inputs.isFirstRow
         let rowLibraryId = libraryId(of: section)
         SectionRow(
             section: section,
@@ -225,9 +241,9 @@ struct TVSkylineSectionFeed: View {
             // the centered tab instead of the left-most one. The imperative
             // entry token below is unchanged and covers every other entry path.
             prefersDefaultFocusOnFirstItem: isFirstRow,
-            defaultFocusPriority: isTopMenuFocused ? .userInitiated : .automatic,
-            focusRequest: isFirstRow ? contentFocusToken : 0,
-            detailReturnFocusRequest: detailReturnFocusRequest,
+            defaultFocusPriority: inputs.isMenuAbove ? .userInitiated : .automatic,
+            focusRequest: inputs.focusRequest,
+            detailReturnFocusRequest: inputs.detailReturnFocusRequest,
             // This is the sole directional interception: Up from the first
             // content row crosses the intentional page-to-tab-bar boundary.
             // Every other vertical move remains native.
@@ -254,7 +270,7 @@ struct TVSkylineSectionFeed: View {
         .transformEnvironment(\.watchPartyCardRemoval) { action in
             if section.sectionType != "watch_party_together", !section.isContinueWatchingSection { action = nil }
         }
-        .modifier(TVSkylineArtworkVisibility(onVisible: { warmRows(after: index) }))
+        .modifier(TVSkylineArtworkVisibility(onVisible: { warmRows(after: inputs.index) }))
         // Play and the card menus open in the row's library too.
         .environment(\.browseLibraryId, rowLibraryId)
     }
@@ -488,6 +504,54 @@ struct TVSkylineSectionFeed: View {
         marqueeModel.replaceContent(marqueeContent(for: source))
     }
 
+}
+
+/// What a feed row is built from. The feed's body runs again for a menu
+/// crossing or an entry claim, which only the first row cares about.
+struct TVSkylineRowInputs: Equatable {
+    /// Every row, not just this one: the row's callbacks look up its position,
+    /// warm the rows below it and, in Watch Party, find a card's shelf.
+    let sections: [ResolvedSection]
+    let index: Int
+    /// The entry claim; zero below the first row.
+    let focusRequest: Int
+    let detailReturnFocusRequest: Int
+    /// The top menu holds focus and Down from it lands on this row.
+    let isMenuAbove: Bool
+    let locale: Locale
+    let displayScale: CGFloat
+
+    var isFirstRow: Bool { index == 0 }
+
+    init(
+        sections: [ResolvedSection],
+        index: Int,
+        contentFocusToken: Int,
+        detailReturnFocusRequest: Int,
+        isTopMenuFocused: Bool,
+        locale: Locale,
+        displayScale: CGFloat
+    ) {
+        self.sections = sections
+        self.index = index
+        focusRequest = index == 0 ? contentFocusToken : 0
+        self.detailReturnFocusRequest = detailReturnFocusRequest
+        isMenuAbove = index == 0 && isTopMenuFocused
+        self.locale = locale
+        self.displayScale = displayScale
+    }
+}
+
+/// Keeps a mounted row, with its cards, while its inputs are unchanged. A new
+/// row value carries new closures, which SwiftUI can't compare, so without
+/// this every feed update rebuilds all the visible cards.
+private struct TVSkylineRow<Content: View>: View, Equatable {
+    let inputs: TVSkylineRowInputs
+    let content: Content
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.inputs == rhs.inputs }
+
+    var body: some View { content }
 }
 
 /// The card the marquee preview was built from: a title or a collection,

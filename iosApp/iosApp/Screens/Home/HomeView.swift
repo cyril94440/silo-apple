@@ -23,41 +23,12 @@ struct HomeView: View {
     @State private var isCustomizingHome = false
     @State private var homeEditor = HomeSectionsEditorModel(scope: .home)
     #endif
-    @State private var watchStateRefresh: Task<Void, Never>?
-    @State private var watchStateRefreshPending = false
-    @State private var hasObservedWatchState = false
-    #if os(macOS)
-    @State private var watchStateWindowVisible = false
-    #endif
     @Environment(AppRouter.self) private var router
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
-
-    private var observesWatchState: Bool {
-        guard scenePhase == .active, router.path.isEmpty, router.presentedPlayer == nil else { return false }
-        #if os(iOS)
-        return router.presentedItemDetail == nil
-        #elseif os(macOS)
-        return watchStateWindowVisible
-        #else
-        return true
-        #endif
-    }
-
-    private struct WatchStateScope: Equatable {
-        let serverID: String?
-        let owner: SessionOwner?
-        let credential: CredentialOwnerSnapshot
-    }
-
-    private var watchStateScope: WatchStateScope? {
-        guard observesWatchState else { return nil }
-        return WatchStateScope(serverID: ServerRegistry.shared.activeServerId, owner: SessionOwner.current(),
-                               credential: TokenStore.shared.ownerSnapshot)
-    }
 
     var body: some View {
         @Bindable var viewModel = viewModel
@@ -209,9 +180,6 @@ struct HomeView: View {
         }
         #endif
         }
-        .onReceive(NotificationCenter.default.publisher(for: .homeSectionsShouldRefresh)) { _ in
-            scheduleWatchStateRefresh()
-        }
         .onReceive(NotificationCenter.default.publisher(for: .titleMarkedNotInterested)) { note in
             guard let contentId = note.userInfo?[NotInterestedSync.contentIdKey] as? String else { return }
             viewModel.removeNotInterested(contentId: contentId)
@@ -225,18 +193,7 @@ struct HomeView: View {
                 Task { await viewModel.reloadIfInterrupted() }
             }
         }
-        #if os(macOS)
-        .background(MacWindowVisibilityReader { watchStateWindowVisible = $0 })
-        #endif
-        .task(id: watchStateScope) {
-            cancelWatchStateRefresh()
-            guard observesWatchState else { return }
-            // Return to the server even if the socket is unavailable.
-            if hasObservedWatchState { scheduleWatchStateRefresh() }
-            hasObservedWatchState = true
-            await HomeWatchStateRealtime.observe { scheduleWatchStateRefresh() }
-        }
-        .onDisappear { cancelWatchStateRefresh() }
+        .modifier(HomeWatchStateObserver(viewModel: viewModel))
         .alert(
             Text(.homeUpdateFailedTitle),
             isPresented: $viewModel.isShowingActionError
@@ -250,29 +207,6 @@ struct HomeView: View {
             }
         }
         .personalStateNoticeAlert($viewModel.personalStateNotice)
-    }
-
-    private func scheduleWatchStateRefresh() {
-        guard observesWatchState else { return }
-        watchStateRefreshPending = true
-        guard watchStateRefresh == nil else { return }
-        let scope = watchStateScope
-        watchStateRefresh = Task {
-            while watchStateRefreshPending && !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
-                guard watchStateScope == scope else { break }
-                watchStateRefreshPending = false
-                StartupContentPrefetcher.invalidateHomeSectionsInFlight()
-                await viewModel.loadSections()
-            }
-            if !Task.isCancelled { watchStateRefresh = nil }
-        }
-    }
-
-    private func cancelWatchStateRefresh() {
-        watchStateRefresh?.cancel()
-        watchStateRefresh = nil
-        watchStateRefreshPending = false
     }
 
     // MARK: - Content

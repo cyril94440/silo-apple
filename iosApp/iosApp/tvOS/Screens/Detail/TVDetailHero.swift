@@ -70,7 +70,9 @@ private struct TVDetailPageBackground: View {
             }
 
             if let cached = HeroBackdropPalette.cachedTints(for: url) {
+                // Sampling is deterministic, so there is nothing to refresh.
                 sampledTints = cached
+                return
             }
             if let tints = await HeroBackdropPalette.tints(for: url),
                !Task.isCancelled {

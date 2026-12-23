@@ -1620,8 +1620,14 @@ class ItemDetailViewModel {
             let state = try await (favorite, watchlist)
             guard !Task.isCancelled,
                   episodePersonalListMutationVersions[contentId, default: 0] == mutationVersion else { return }
-            episodeFavoriteStates[contentId] = state.0
-            episodeWatchlistStates[contentId] = state.1
+            // Every episode focus runs this, and any write redraws the page.
+            // A missing entry already reads as false.
+            if (episodeFavoriteStates[contentId] ?? false) != state.0 {
+                episodeFavoriteStates[contentId] = state.0
+            }
+            if (episodeWatchlistStates[contentId] ?? false) != state.1 {
+                episodeWatchlistStates[contentId] = state.1
+            }
         } catch {
             // Preserve the last known value on a transient failure.
         }

@@ -29,6 +29,21 @@ struct TVSimilarRail: View {
     /// viewer has moved on, and focus must not jump to a late-loading rail.
     private static let pendingFocusRequestLifetime: Duration = .seconds(1)
     @FocusState private var focusedItemId: String?
+    @State private var selection = Selection()
+    /// State, unlike a row's inputs: the cards reach `onSelect` through
+    /// `selection`, and everything else they draw is in `Shelf`.
+    @State private var cardInputs = TVFocusInputs()
+
+    /// The current `onSelect`, held by reference so cards that skip an update
+    /// still call the latest one.
+    private final class Selection {
+        var action: (String) -> Void = { _ in }
+    }
+
+    private struct Shelf: Equatable {
+        let title: String
+        let items: [SimilarPosterItem]
+    }
 
     private let cardWidth: CGFloat = 220
     private let cardSpacing: CGFloat = 44
@@ -36,11 +51,16 @@ struct TVSimilarRail: View {
     private let headerSpacing: CGFloat = TVDetailLayout.sectionHeaderSpacing
 
     var body: some View {
+        let _ = selection.action = onSelect
         Group {
             if isLoading {
                 section { loadingPlaceholder }
             } else if !items.isEmpty {
-                section { rail }
+                // A series page updates several times per episode focus move.
+                TVFocusContent(inputs: cardInputs, context: Shelf(title: title, items: items)) {
+                    section { rail }
+                }
+                .equatable()
             }
         }
         .task(id: contentId, priority: .background) { await load() }
@@ -74,7 +94,7 @@ struct TVSimilarRail: View {
                         posterUrl: item.posterUrl ?? "",
                         posterThumbhash: item.posterThumbhash,
                         year: item.year,
-                        action: { onSelect(item.contentId) },
+                        action: { selection.action(item.contentId) },
                         cardWidth: cardWidth,
                         focusTreatment: .ring,
                         focusBinding: $focusedItemId,

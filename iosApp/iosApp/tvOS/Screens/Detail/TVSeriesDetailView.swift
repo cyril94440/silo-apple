@@ -25,6 +25,19 @@ struct TVSeriesDetailView: View {
         var isSelectingSeason = false
     }
 
+    /// The supporting rails' current actions, held by reference so a rail
+    /// that skips a page update still calls the latest ones. Not observable:
+    /// the page writes it while its body runs.
+    private final class SupportingActions {
+        var onPersonTap: (String) -> Void = { _ in }
+        var onSelectTrailer: (TrailerRailEntry) -> Void = { _ in }
+    }
+
+    private func refreshSupportingActions() {
+        supportingActions.onPersonTap = onPersonTap
+        supportingActions.onSelectTrailer = onSelectTrailer
+    }
+
     private var primaryFocusRegion: PrimaryFocusRegion {
         get { focusRegion.value }
         nonmutating set {
@@ -157,6 +170,7 @@ struct TVSeriesDetailView: View {
     /// rest of the page are disabled meanwhile.
     @State private var isRatingEditing = false
     @State private var collectionsModel: AddToCollectionModel?
+    @State private var supportingActions = SupportingActions()
     @ObservedObject private var profilePrefsStore = ProfilePrefsStore.shared
     @Environment(\.locale) private var locale
 
@@ -165,6 +179,7 @@ struct TVSeriesDetailView: View {
     private let supportingAnchorId = "series-supporting"
 
     var body: some View {
+        let _ = refreshSupportingActions()
         TVDetailPageSurface(backdropURL: detail.backdropUrl) {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -1531,15 +1546,20 @@ struct TVSeriesDetailView: View {
     @ViewBuilder
     private var collectionsSection: some View {
         if let collections = ItemCollectionsRowContent(itemCollections) {
-            TVItemCollectionsRow(
-                content: collections,
-                focusRequest: handoffRequest(for: .collections),
-                onFocusChange: { focused in
-                    guard focused else { return }
-                    supportingRailDidFocus(centerFirstSection: leadsSupportingRails(.collections))
-                }
-            )
-            .tvDetailScrollAnchor(pageScroller, id: supportingAnchorId, when: leadsSupportingRails(.collections))
+            let focusRequest = handoffRequest(for: .collections)
+            let leads = leadsSupportingRails(.collections)
+            TVSeriesSupportingSection(value: collections, focusRequest: focusRequest, leads: leads, locale: locale) {
+                TVItemCollectionsRow(
+                    content: collections,
+                    focusRequest: focusRequest,
+                    onFocusChange: { focused in
+                        guard focused else { return }
+                        supportingRailDidFocus(centerFirstSection: leads)
+                    }
+                )
+            }
+            .equatable()
+            .tvDetailScrollAnchor(pageScroller, id: supportingAnchorId, when: leads)
         }
     }
 
@@ -1557,33 +1577,47 @@ struct TVSeriesDetailView: View {
         .tvDetailScrollAnchor(pageScroller, id: supportingAnchorId, when: leadsSupportingRails(.similar))
     }
 
+    @ViewBuilder
     private var trailersSection: some View {
-        TVTrailersRail(
-            entries: trailerEntries,
-            onSelect: onSelectTrailer,
-            focusScale: 1.0,
-            focusRequest: handoffRequest(for: .trailers),
-            onFocusChange: { focused in
-                guard focused else { return }
-                supportingRailDidFocus(centerFirstSection: leadsSupportingRails(.trailers))
+        if !trailerEntries.isEmpty {
+            let focusRequest = handoffRequest(for: .trailers)
+            let leads = leadsSupportingRails(.trailers)
+            TVSeriesSupportingSection(
+                value: trailerEntries, focusRequest: focusRequest, leads: leads, locale: locale
+            ) {
+                TVTrailersRail(
+                    entries: trailerEntries,
+                    onSelect: { [supportingActions] in supportingActions.onSelectTrailer($0) },
+                    focusScale: 1.0,
+                    focusRequest: focusRequest,
+                    onFocusChange: { focused in
+                        guard focused else { return }
+                        supportingRailDidFocus(centerFirstSection: leads)
+                    }
+                )
             }
-        )
-        .tvDetailScrollAnchor(pageScroller, id: supportingAnchorId, when: leadsSupportingRails(.trailers))
+            .equatable()
+            .tvDetailScrollAnchor(pageScroller, id: supportingAnchorId, when: leads)
+        }
     }
 
     private func castSection(cast: [CastMember]) -> some View {
-        VStack(alignment: .leading, spacing: TVDetailLayout.sectionHeaderSpacing) {
-            TVSectionHeader(title: AppLanguage.string(.detailCast, locale: locale))
-            TVDetailCastRail(
-                cast: cast,
-                onTap: onPersonTap,
-                focusRequest: handoffRequest(for: .cast),
-                onFocusChange: { focused in
-                    guard focused else { return }
-                    supportingRailDidFocus(centerFirstSection: true)
-                }
-            )
+        let focusRequest = handoffRequest(for: .cast)
+        return TVSeriesSupportingSection(value: cast, focusRequest: focusRequest, leads: true, locale: locale) {
+            VStack(alignment: .leading, spacing: TVDetailLayout.sectionHeaderSpacing) {
+                TVSectionHeader(title: AppLanguage.string(.detailCast, locale: locale))
+                TVDetailCastRail(
+                    cast: cast,
+                    onTap: { [supportingActions] in supportingActions.onPersonTap($0) },
+                    focusRequest: focusRequest,
+                    onFocusChange: { focused in
+                        guard focused else { return }
+                        supportingRailDidFocus(centerFirstSection: true)
+                    }
+                )
+            }
         }
+        .equatable()
         .padding(.top, 20)
         .tvDetailScrollAnchor(pageScroller, id: supportingAnchorId)
     }
@@ -1598,6 +1632,31 @@ struct TVSeriesDetailView: View {
             TVDetailFactsSection(detail: detail, showsOverview: true, overviewStatus: synopsisStatus)
         }
     }
+}
+
+/// A rail below the episodes. Each episode focus move rebuilds the page
+/// several times, and none of those updates change these rails, so they are
+/// compared by the values they draw and skipped. Read page state before the
+/// content closure and pass it in here; actions go through
+/// `SupportingActions`.
+///
+/// Use it with `.equatable()`, and only for a rail that draws something: the
+/// page's stack would space around an empty one.
+struct TVSeriesSupportingSection<Value: Equatable, Content: View>: View, Equatable {
+    /// What the rail shows.
+    let value: Value
+    let focusRequest: Int
+    /// Whether the rail leads the supporting sections.
+    let leads: Bool
+    let locale: Locale
+    @ViewBuilder let content: () -> Content
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.focusRequest == rhs.focusRequest && lhs.leads == rhs.leads
+            && lhs.locale == rhs.locale && lhs.value == rhs.value
+    }
+
+    var body: some View { content() }
 }
 
 /// Hands `isSelectingSeason` to the episode rail, so a season-row focus

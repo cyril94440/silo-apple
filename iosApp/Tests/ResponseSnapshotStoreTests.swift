@@ -80,3 +80,12 @@ final class ResponseSnapshotStoreTests: XCTestCase {
         XCTAssertTrue(ResponseSnapshotStore.load(scope: child, in: root).isEmpty)
     }
 }
+
+extension ResponseSnapshotStore {
+    /// Every snapshot for `scope`, decoded.
+    static func load(scope: Scope, in root: URL) -> [(key: String, value: Any)] {
+        saved(scope: scope, in: root).compactMap { key, data in
+            decode(key, from: data).map { (key: key, value: $0) }
+        }
+    }
+}

@@ -2,7 +2,7 @@ import Foundation
 
 /// Last-known copies of the responses the first screens draw (Home, For You,
 /// the library list, library landings, first grid pages), kept in Caches per
-/// server, account, and profile. A launch seeds `ResponseCache` from them
+/// server, account, and profile. A launch offers them to `ResponseCache`
 /// before the app builds, so a slow or unreachable server still opens on
 /// content; fresh responses replace them as they arrive.
 enum ResponseSnapshotStore {
@@ -66,23 +66,32 @@ enum ResponseSnapshotStore {
         }
     }
 
-    /// Every snapshot for `scope`, decoded. Waits for pending writes, so it
-    /// always sees the latest stored state.
-    static func load(scope: Scope, in root: URL = defaultRoot) -> [(key: String, value: Any)] {
+    /// The saved bytes of every snapshot for `scope`, by key. Waits for
+    /// pending writes and removals, so it always sees the latest stored state.
+    /// The files are mapped rather than read: a mapping costs almost nothing
+    /// until it is decoded, and outlives the file being replaced or trimmed.
+    static func saved(scope: Scope, in root: URL = defaultRoot) -> [String: Data] {
         queue.sync {
             let directory = adoptedDirectory(for: scope, in: root)
             guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else {
-                return []
+                return [:]
             }
-            return files.compactMap { file -> (String, Any)? in
-                guard let key = key(fromFileName: file.lastPathComponent),
-                      let type = snapshotType(forKey: key),
-                      let data = try? Data(contentsOf: file),
-                      let value = try? JSONDecoder().decode(type, from: data) else { return nil }
-                return (key, value)
+            var savedByKey: [String: Data] = [:]
+            for file in files {
+                guard let key = key(fromFileName: file.lastPathComponent), snapshotType(forKey: key) != nil else { continue }
+                savedByKey[key] = try? Data(contentsOf: file, options: .alwaysMapped)
             }
+            return savedByKey
         }
     }
+
+    /// Decodes bytes that `saved(scope:in:)` returned; nil when they no
+    /// longer decode.
+    static func decode(_ key: String, from data: Data) -> Any? {
+        guard let type = snapshotType(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
 
     static var defaultRoot: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]

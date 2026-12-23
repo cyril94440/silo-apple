@@ -1317,10 +1317,8 @@ struct TVMainTabView: View {
             StartupContentPrefetcher.prefetchTVSeriesLanding(libraryId: library.id)
             return
         }
-        let cached: SectionsResponse? = ResponseCache.shared.get(
-            CacheKey.librarySections(library.id)
-        )
-        guard cached == nil else { return }
+        // Runs as focus moves down the rail, so don't decode the saved page here.
+        guard !ResponseCache.shared.hasValue(for: CacheKey.librarySections(library.id)) else { return }
         StartupContentPrefetcher.prefetchLibrarySections(libraryId: library.id)
     }
 

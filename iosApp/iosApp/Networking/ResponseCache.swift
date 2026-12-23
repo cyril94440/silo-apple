@@ -16,11 +16,22 @@ import UIKit
 /// Hooks live in `AuthService`.
 @MainActor
 final class ResponseCache {
-    static let shared = ResponseCache()
+    static let shared = ResponseCache(
+        snapshotRoot: ResponseSnapshotStore.defaultRoot,
+        activeScope: ResponseCache.signedInScope
+    )
 
     private var entries: [String: Any] = [:]
+    private let snapshotRoot: URL
+    private let activeScope: @MainActor () -> ResponseSnapshotStore.Scope?
 
-    private init() {
+    /// The app uses `shared`; tests pass their own directory and scope.
+    init(
+        snapshotRoot: URL,
+        activeScope: @escaping @MainActor () -> ResponseSnapshotStore.Scope?
+    ) {
+        self.snapshotRoot = snapshotRoot
+        self.activeScope = activeScope
         #if canImport(UIKit)
         // Item pages are the bulk of the cache and the cheapest to refetch.
         NotificationCenter.default.addObserver(
@@ -39,10 +50,17 @@ final class ResponseCache {
     /// types return nil rather than crashing — the caller falls back to
     /// the network like any other miss.
     func get<T>(_ key: String, as: T.Type = T.self) -> T? {
-        entries[key] as? T
+        value(for: key) as? T
+    }
+
+    /// Whether `get` would find something for `key`, without decoding a saved
+    /// response to answer. For callers that only decide whether to prefetch.
+    func hasValue(for key: String) -> Bool {
+        entries[key] != nil || (pendingSnapshots[key] != nil && pendingScope == snapshotScope)
     }
 
     func set<T>(_ value: T, for key: String) {
+        pendingSnapshots[key] = nil
         entries[key] = value
         storeSnapshot(value, for: key)
     }
@@ -83,8 +101,9 @@ final class ResponseCache {
         writeToken &+= 1
         keyInvalidations[key] = writeToken
         entries.removeValue(forKey: key)
+        pendingSnapshots[key] = nil
         if ResponseSnapshotStore.snapshotType(forKey: key) != nil, let scope = snapshotScope {
-            ResponseSnapshotStore.remove(scope: scope) { $0 == key }
+            ResponseSnapshotStore.remove(scope: scope, in: snapshotRoot) { $0 == key }
         }
     }
 
@@ -114,7 +133,7 @@ final class ResponseCache {
     /// (favorite, watched, etc.) so a returning screen sees the same
     /// toggle state without a network round-trip.
     func update<T>(_ key: String, as: T.Type = T.self, transform: (inout T) -> Void) {
-        guard var value = entries[key] as? T else { return }
+        guard var value = self.value(for: key) as? T else { return }
         transform(&value)
         entries[key] = value
         storeSnapshot(value, for: key)
@@ -128,10 +147,13 @@ final class ResponseCache {
         for key in entries.keys where key.hasPrefix(prefix) {
             entries.removeValue(forKey: key)
         }
+        for key in pendingSnapshots.keys where key.hasPrefix(prefix) {
+            pendingSnapshots.removeValue(forKey: key)
+        }
         // Snapshots of the family too, including keys this process never
         // loaded, so a later seed cannot bring the invalidated data back.
         if let scope = snapshotScope {
-            ResponseSnapshotStore.remove(scope: scope) { $0.hasPrefix(prefix) }
+            ResponseSnapshotStore.remove(scope: scope, in: snapshotRoot) { $0.hasPrefix(prefix) }
         }
         noteDropped(prefix: prefix)
     }
@@ -153,14 +175,14 @@ final class ResponseCache {
         remove(CacheKey.homeSections)
         remove(CacheKey.recommendations)
         if let scope = snapshotScope {
-            ResponseSnapshotStore.remove(scope: scope) { _ in true }
+            ResponseSnapshotStore.remove(scope: scope, in: snapshotRoot) { _ in true }
         }
     }
 
     /// Sign-out boundary: memory and the on-disk snapshots of every scope.
     func clearAll() {
         clearMemory()
-        ResponseSnapshotStore.removeAll()
+        ResponseSnapshotStore.removeAll(in: snapshotRoot)
     }
 
     /// Identity boundary that keeps the saved snapshots: a remote-playback
@@ -171,6 +193,7 @@ final class ResponseCache {
         writeToken &+= 1
         prefixInvalidations[""] = writeToken
         entries.removeAll()
+        pendingSnapshots.removeAll()
         seededScope = nil
         noteDropped(prefix: "")
     }
@@ -185,6 +208,9 @@ final class ResponseCache {
         for key in entries.keys where key.hasPrefix(prefix) {
             entries.removeValue(forKey: key)
         }
+        for key in pendingSnapshots.keys where key.hasPrefix(prefix) {
+            pendingSnapshots.removeValue(forKey: key)
+        }
         seededScope = nil
         noteDropped(prefix: prefix)
     }
@@ -197,32 +223,52 @@ final class ResponseCache {
     /// iPad window, a profile reselect) would bring back responses that
     /// were since replaced or invalidated in memory.
     private var seededScope: ResponseSnapshotStore.Scope?
+    /// Saved responses of `pendingScope` that no one has asked for yet, by
+    /// key. Each is decoded on its first read: decoding every saved page up
+    /// front would hold the main thread before the first screen. Whatever
+    /// replaces or invalidates a key also drops it here.
+    private var pendingSnapshots: [String: Data] = [:]
+    private var pendingScope: ResponseSnapshotStore.Scope?
 
     // MARK: - Snapshots
 
-    /// Fill keys this process has not loaded yet from the active profile's
-    /// last-known responses, so the first screens can paint before the
+    /// Offer the active profile's last-known responses for keys this process
+    /// has not loaded yet, so the first screens can paint before the
     /// network answers.
     func seedFromSnapshots() {
         guard let scope = snapshotScope, scope != seededScope else { return }
         seededScope = scope
-        for (key, value) in ResponseSnapshotStore.load(scope: scope) where entries[key] == nil {
-            entries[key] = value
-        }
+        pendingScope = scope
+        pendingSnapshots = ResponseSnapshotStore.saved(scope: scope, in: snapshotRoot)
+            .filter { entries[$0.key] == nil }
+    }
+
+    /// The value in memory, or else the key's saved response if it is still
+    /// waiting to be read and its owner is still the active one.
+    private func value(for key: String) -> Any? {
+        if let value = entries[key] { return value }
+        guard let saved = pendingSnapshots[key], pendingScope == snapshotScope else { return nil }
+        pendingSnapshots[key] = nil
+        guard let value = ResponseSnapshotStore.decode(key, from: saved) else { return nil }
+        entries[key] = value
+        return value
     }
 
     private func storeSnapshot<T>(_ value: T, for key: String) {
         guard ResponseSnapshotStore.snapshotType(forKey: key) != nil,
               let encodable = value as? any Encodable,
               let scope = snapshotScope else { return }
-        ResponseSnapshotStore.store(encodable, forKey: key, scope: scope)
+        ResponseSnapshotStore.store(encodable, forKey: key, scope: scope, in: snapshotRoot)
     }
 
     /// The server, account, and profile that own responses cached right
     /// now. A change of any of them reseeds from that scope's snapshots.
     private var snapshotScope: ResponseSnapshotStore.Scope? {
-        guard !snapshotsSuspended,
-              let serverId = ServerRegistry.activeServerIDSnapshot,
+        snapshotsSuspended ? nil : activeScope()
+    }
+
+    private static func signedInScope() -> ResponseSnapshotStore.Scope? {
+        guard let serverId = ServerRegistry.activeServerIDSnapshot,
               let localAccountId = AccountScope.localAccountId(onServer: serverId),
               let profileId = AuthService.shared.profileId else { return nil }
         return ResponseSnapshotStore.Scope(serverId: serverId, localAccountId: localAccountId, profileId: profileId)

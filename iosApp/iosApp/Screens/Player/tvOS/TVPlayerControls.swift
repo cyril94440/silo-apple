@@ -518,12 +518,15 @@ struct TVPlayerControls: View {
     }
 }
 
-private extension PlayerViewModel {
+extension PlayerViewModel {
     /// The scrub preview while scrubbing, otherwise the playhead.
     var timelineDisplayTime: Double {
         isScrubbing ? scrubPreviewTime : currentTime
     }
 
+    /// Playhead fraction as rendered on the bar — reflects the scrub preview
+    /// while scrubbing so the white fill tracks the user's nudges instead of
+    /// the underlying playback position.
     var timelineProgressFraction: Double {
         guard duration > 0 else { return 0 }
         return min(max(timelineDisplayTime / duration, 0), 1)
@@ -576,24 +579,11 @@ private struct TVPassiveTimelineBar: View {
 
     var body: some View {
         GeometryReader { geo in
-            let width = geo.size.width
-            let progress = viewModel.timelineProgressFraction
             ZStack(alignment: .leading) {
                 Capsule(style: .continuous)
                     .fill(Color.white.opacity(0.24))
                     .frame(height: 7)
-
-                let bufferedAhead = max(0, viewModel.bufferedEndFraction - progress)
-                if bufferedAhead > 0 {
-                    Capsule(style: .continuous)
-                        .fill(Color.white.opacity(0.28))
-                        .frame(width: width * bufferedAhead, height: 7)
-                        .offset(x: width * progress)
-                }
-
-                Capsule(style: .continuous)
-                    .fill(Color.white)
-                    .frame(width: width * progress, height: 7)
+                TVScrubberFill(viewModel: viewModel, width: geo.size.width, height: 7, isLit: true)
             }
             .frame(height: 20, alignment: .center)
         }

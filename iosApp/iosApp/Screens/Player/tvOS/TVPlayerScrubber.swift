@@ -75,19 +75,6 @@ struct TVPlayerScrubber: View {
     /// focus state cannot resize the transport stack.
     private static let trackStackHeight: CGFloat = 56
 
-    /// Playhead fraction as rendered on the bar — reflects the scrub preview
-    /// while scrubbing so the white fill tracks the user's nudges instead of
-    /// the underlying playback position.
-    private var progressFraction: Double {
-        guard viewModel.duration > 0 else { return 0 }
-        let t = viewModel.isScrubbing ? viewModel.scrubPreviewTime : viewModel.currentTime
-        return min(max(t / viewModel.duration, 0), 1)
-    }
-
-    private var displayTime: Double {
-        viewModel.isScrubbing ? viewModel.scrubPreviewTime : viewModel.currentTime
-    }
-
     var body: some View {
         // Plain `.focusable(true)` rather than a `Button`: tvOS's built-in
         // button styles (.plain/.card/.borderless) all render a full-bounds
@@ -179,7 +166,7 @@ struct TVPlayerScrubber: View {
                 }
             }
             .accessibilityLabel(Text(.playerControlsScrubber))
-            .accessibilityValue(Text(PlayerTimeFormatter.formatHMS(displayTime)))
+            .modifier(TVScrubberTimeValue(viewModel: viewModel))
     }
 
     // MARK: - Bar
@@ -195,25 +182,7 @@ struct TVPlayerScrubber: View {
                     .fill(Color.white.opacity(isTimelineScrubbing ? 0.48 : isFocused ? 0.35 : 0.24))
                     .frame(height: trackHeight)
 
-                // Played / scrub-preview fill. Full white only with focus, so
-                // the bar reads as lit or not from across a room.
-                Capsule(style: .continuous)
-                    .fill(Color.white.opacity(isFocused ? 1 : 0.7))
-                    .frame(width: width * progressFraction, height: trackHeight)
-
-                // Buffered-ahead sliver: only the region *between* the
-                // playhead and the end of the loaded range. Rendering from
-                // x=0 would put it entirely under the played fill (invisible)
-                // and mis-represent the semantic — buffer is inherently a
-                // forward-looking indicator. Aether routes without comparable
-                // buffer telemetry leave `bufferedAheadSeconds` at zero.
-                let bufferedAhead = max(0, viewModel.bufferedEndFraction - progressFraction)
-                if bufferedAhead > 0 {
-                    Capsule(style: .continuous)
-                        .fill(Color.white.opacity(0.28))
-                        .frame(width: width * bufferedAhead, height: trackHeight)
-                        .offset(x: width * progressFraction)
-                }
+                TVScrubberFill(viewModel: viewModel, width: width, height: trackHeight, isLit: isFocused)
 
                 PlayerMarkerBands(
                     timeline: viewModel.markerTimeline,
@@ -230,14 +199,19 @@ struct TVPlayerScrubber: View {
                 // Playhead puck — only while focused so the bar reads as a
                 // passive progress indicator when the user is elsewhere.
                 if isFocused {
-                    puck(barWidth: width)
+                    TVScrubberPuck(
+                        viewModel: viewModel,
+                        barWidth: width,
+                        size: isTimelineScrubbing ? Self.activePuckSize : Self.puckSize,
+                        isActive: isTimelineScrubbing
+                    )
                 }
             }
             .frame(height: Self.trackStackHeight, alignment: .center)
         }
         .frame(height: Self.trackStackHeight)
         .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
-        // Deliberately no animation on `progressFraction` — it animated every
+        // Deliberately no animation on `timelineProgressFraction` — it animated every
         // tick of the playhead AND every transition between scrub preview and
         // live position, which turned any state drift (keyframe snapping,
         // filter-release handoff) into a visible 100 ms slide. With it
@@ -260,18 +234,6 @@ struct TVPlayerScrubber: View {
                 }
             }
         }
-    }
-
-    private func puck(barWidth: CGFloat) -> some View {
-        let size = isTimelineScrubbing ? Self.activePuckSize : Self.puckSize
-        return Circle()
-            .fill(Color.white)
-            .frame(width: size, height: size)
-            .overlay(
-                Circle().stroke(Color.white.opacity(isTimelineScrubbing ? 0.55 : 0), lineWidth: 8)
-            )
-            .shadow(color: .black.opacity(0.48), radius: 8, y: 3)
-            .offset(x: barWidth * progressFraction - size / 2)
     }
 
     private var trackHeight: CGFloat {
@@ -493,6 +455,70 @@ struct TVPlayerScrubber: View {
             hasTimelineSelectionMoved = true
         }
         viewModel.updateScrub(fraction: target / viewModel.duration)
+    }
+}
+
+// The views below are the only parts of the scrubber that read the playback
+// clock, so a clock tick redraws them and not the marker bands, chapter ticks
+// and press capture around them.
+
+/// The played and buffered parts of the bar, drawn over its track.
+struct TVScrubberFill: View {
+    let viewModel: PlayerViewModel
+    let width: CGFloat
+    let height: CGFloat
+    let isLit: Bool
+
+    var body: some View {
+        let progress = viewModel.timelineProgressFraction
+        ZStack(alignment: .leading) {
+            // Played / scrub-preview fill. Full white only with focus, so
+            // the bar reads as lit or not from across a room.
+            Capsule(style: .continuous)
+                .fill(Color.white.opacity(isLit ? 1 : 0.7))
+                .frame(width: width * progress, height: height)
+
+            // Buffered-ahead sliver: only the region *between* the
+            // playhead and the end of the loaded range. Rendering from
+            // x=0 would put it entirely under the played fill (invisible)
+            // and mis-represent the semantic — buffer is inherently a
+            // forward-looking indicator. Aether routes without comparable
+            // buffer telemetry leave `bufferedAheadSeconds` at zero.
+            let bufferedAhead = max(0, viewModel.bufferedEndFraction - progress)
+            if bufferedAhead > 0 {
+                Capsule(style: .continuous)
+                    .fill(Color.white.opacity(0.28))
+                    .frame(width: width * bufferedAhead, height: height)
+                    .offset(x: width * progress)
+            }
+        }
+    }
+}
+
+private struct TVScrubberPuck: View {
+    let viewModel: PlayerViewModel
+    let barWidth: CGFloat
+    let size: CGFloat
+    let isActive: Bool
+
+    var body: some View {
+        Circle()
+            .fill(Color.white)
+            .frame(width: size, height: size)
+            .overlay(
+                Circle().stroke(Color.white.opacity(isActive ? 0.55 : 0), lineWidth: 8)
+            )
+            .shadow(color: .black.opacity(0.48), radius: 8, y: 3)
+            .offset(x: barWidth * viewModel.timelineProgressFraction - size / 2)
+    }
+}
+
+/// VoiceOver's value for the scrubber: the time under the playhead.
+private struct TVScrubberTimeValue: ViewModifier {
+    let viewModel: PlayerViewModel
+
+    func body(content: Content) -> some View {
+        content.accessibilityValue(Text(PlayerTimeFormatter.formatHMS(viewModel.timelineDisplayTime)))
     }
 }
 #endif

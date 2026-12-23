@@ -32,9 +32,32 @@ enum ArtworkCacheKey {
         "poster", "backdrop", "still", "logo", "profile", "banner", "thumb", "clearart", "disc",
     ]
 
+    /// A remembered answer; nil means the URL has no stable identity.
+    private final class StableID {
+        let value: String?
+        init(_ value: String?) { self.value = value }
+    }
+
+    /// Card bodies and warm-ups ask for the same URLs on every focus move,
+    /// and the answer depends only on the URL. Bounded, since signatures
+    /// rotate. NSCache is thread-safe.
+    private static let stableIDs: NSCache<NSString, StableID> = {
+        let cache = NSCache<NSString, StableID>()
+        cache.countLimit = 2_000
+        return cache
+    }()
+
     /// The URL without its authorization for revisioned Silo artwork, with
     /// any other query items sorted. Nil for every other URL.
     static func stableImageID(for url: URL) -> String? {
+        let key = url.absoluteString as NSString
+        if let known = stableIDs.object(forKey: key) { return known.value }
+        let id = parsedStableImageID(for: url)
+        stableIDs.setObject(StableID(id), forKey: key)
+        return id
+    }
+
+    private static func parsedStableImageID(for url: URL) -> String? {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         let path = components.percentEncodedPath
         let isRevisionedArtwork = path.hasPrefix(artworkRoute) || path.contains(presetAvatarRoute)

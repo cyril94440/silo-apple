@@ -79,15 +79,16 @@ enum HeroBackdropPalette {
     private static let accentLuminance: Double = 0.22
     private static let shadowLuminance: Double = 0.07
 
-    /// Sampled tints keyed by backdrop URL. Sampling is deterministic per
-    /// URL, so surfaces seeded on cold entry can read previously-warmed
-    /// tints synchronously and paint them on their first frame.
+    /// Sampled tints keyed by the artwork's cache identity, so a re-signed URL
+    /// for the same bytes is not sampled again. Sampling is deterministic, so
+    /// surfaces seeded on cold entry can read previously-warmed tints
+    /// synchronously and paint them on their first frame.
     @MainActor private static var tintCache: [String: Tints] = [:]
 
     /// Synchronous lookup of previously-sampled tints. `nil` when the URL
     /// hasn't been sampled this session — fall back to `tints(for:)`.
     @MainActor static func cachedTints(for url: URL) -> Tints? {
-        tintCache[url.absoluteString]
+        tintCache[ArtworkCacheKey.imageID(for: url)]
     }
 
     /// Synchronous lookup of a previously-sampled base tint.
@@ -118,7 +119,7 @@ enum HeroBackdropPalette {
                 sampleTints(from: image)
             }.value
             if let tints {
-                await MainActor.run { tintCache[url.absoluteString] = tints }
+                await MainActor.run { tintCache[ArtworkCacheKey.imageID(for: url)] = tints }
             }
             return tints
         } catch {

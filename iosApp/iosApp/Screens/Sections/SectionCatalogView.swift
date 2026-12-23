@@ -8,6 +8,11 @@ struct SectionCatalogView: View {
     var onClose: (() -> Void)? = nil
 
     @State private var viewModel = SectionCatalogViewModel()
+    #if os(tvOS)
+    /// The card actions use only the router and `libraryId`, which the grid
+    /// also compares, so loaded cards survive a new page.
+    @State private var gridInputs = TVFocusInputs()
+    #endif
     @Environment(AppRouter.self) private var router
     /// The app language, so a switch re-renders the title.
     @Environment(\.locale) private var locale
@@ -82,12 +87,13 @@ struct SectionCatalogView: View {
                 #if os(tvOS)
                 TVCatalogGrid(
                     items: viewModel.items,
-                    isLoading: viewModel.isLoading,
+                    isLoading: { viewModel.isLoading },
                     hasMore: viewModel.hasMore,
                     onItemTap: { item in
                         router.navigate(to: .itemDetail(browseItem: item, libraryId: libraryId))
                     },
-                    onNearEnd: { _ in Task { await load(reset: false) } }
+                    onNearEnd: { _ in Task { await load(reset: false) } },
+                    cardInputs: gridInputs
                 )
                 #else
                 CatalogGrid(

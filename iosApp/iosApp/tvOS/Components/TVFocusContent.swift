@@ -3,6 +3,8 @@ import SwiftUI
 
 /// One per parent value. Keep this as a plain let, not State. A new row
 /// can supply different actions even when the item IDs are unchanged.
+/// Use State only when the actions stay valid across the parent's updates
+/// and `context` holds every other value the content reads.
 final class TVFocusInputs: Sendable {}
 
 /// Avoid rebuilding unchanged siblings when focus moves. Include values

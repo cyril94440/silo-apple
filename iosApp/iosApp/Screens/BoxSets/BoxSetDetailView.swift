@@ -236,7 +236,6 @@ struct BoxSetDetailView: View {
                         TVSectionHeader(title: AppLanguage.string(.boxSetsMovies, locale: locale))
                         TVCatalogGrid(
                             items: detail.items,
-                            isLoading: false,
                             hasMore: false,
                             onItemTap: openMovie,
                             onNearEnd: { _ in },

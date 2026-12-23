@@ -95,7 +95,9 @@ class SearchViewModel {
 
     var contentState: SearchContentState {
         let hasNothing = results.isEmpty && people.isEmpty && boxSets.isEmpty
-        if (isSearching || isSearchingPeople || isSearchingBoxSets) && hasNothing { return .loading }
+        // `hasNothing` first: with results showing, the page then does not
+        // observe the loading flags and re-render each time one changes.
+        if hasNothing && (isSearching || isSearchingPeople || isSearchingBoxSets) { return .loading }
         if let error { return .failed(error) }
         if hasNothing { return hasSearched ? .noResults : .prompt }
         return .results

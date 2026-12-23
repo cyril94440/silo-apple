@@ -289,6 +289,9 @@ struct SavedListView: View {
     @State private var openPanel: TVBrowsePanel?
     /// The watchlist's sort and filters. Favorites has its media type pills.
     @State private var modelSlot = LazyModel<TVSavedListModel>()
+    /// The card actions use only `kind`, the router and this page's state, so
+    /// the cards survive menu, panel and sorting updates.
+    @State private var gridInputs = TVFocusInputs()
 
     private var tvModel: TVSavedListModel { modelSlot.value { TVSavedListModel(kind: kind) } }
 
@@ -511,7 +514,6 @@ struct SavedListView: View {
                 } else if let visibleItems {
                     TVCatalogGrid(
                         items: visibleItems,
-                        isLoading: false,
                         hasMore: false,
                         onItemTap: { item in
                             router.navigate(to: isFavorites
@@ -522,7 +524,8 @@ struct SavedListView: View {
                         columnCount: 8,
                         cardWidth: SiloTheme.Skyline.densePosterCardWidth,
                         aspectOverride: visibleItems.savedListCoverAspect,
-                        onUserStateChanged: updateMembership
+                        onUserStateChanged: updateMembership,
+                        cardInputs: gridInputs
                     )
                     .opacity(!isFavorites && tvModel.isRearranging ? 0.5 : 1)
                 } else {

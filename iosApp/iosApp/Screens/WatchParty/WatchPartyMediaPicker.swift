@@ -879,6 +879,9 @@ private struct WatchPartySearchPage: View {
     let purpose: WatchPartyPickerPurpose
     let onPick: (BrowseItem) -> Void
     @State private var viewModel = SearchViewModel()
+    /// `onPick` uses only the picker's state and session, so the cards survive
+    /// typing and a new page of results.
+    @State private var gridInputs = TVFocusInputs()
     /// The app language, so a switch re-renders the resolved labels.
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
@@ -886,7 +889,7 @@ private struct WatchPartySearchPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SiloTheme.padding) {
-                if viewModel.isSearching && viewModel.results.isEmpty {
+                if viewModel.results.isEmpty && viewModel.isSearching {
                     Color.clear
                 } else if let error = viewModel.error {
                     ErrorView(state: error, onRetry: { Task { await viewModel.performSearch() } }, onGoBack: { dismiss() })
@@ -905,13 +908,14 @@ private struct WatchPartySearchPage: View {
                         .foregroundColor(.siloSecondaryText)
                     TVCatalogGrid(
                         items: viewModel.results,
-                        isLoading: viewModel.isSearching,
+                        isLoading: { viewModel.isSearching },
                         hasMore: viewModel.hasMore,
                         onItemTap: onPick,
                         onNearEnd: { _ in Task { await viewModel.loadMore() } },
                         columnCount: 6,
                         cardWidth: 220,
-                        prefersDefaultFocusOnFirstItem: true
+                        prefersDefaultFocusOnFirstItem: true,
+                        cardInputs: gridInputs
                     )
                 }
             }

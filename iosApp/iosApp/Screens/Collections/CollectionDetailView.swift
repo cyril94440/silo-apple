@@ -83,7 +83,6 @@ struct CollectionDetailView: View {
                 #if os(tvOS)
                 TVCatalogGrid(
                     items: items,
-                    isLoading: false,
                     hasMore: false,
                     onItemTap: { item in
                         router.navigate(to: .itemDetail(browseItem: item))

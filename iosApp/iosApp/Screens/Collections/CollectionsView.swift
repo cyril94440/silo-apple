@@ -777,6 +777,10 @@ struct LibraryCollectionDetailView: View {
     var mediaScope: LibraryVideoScope? = nil
 
     @State private var viewModel = LibraryCollectionDetailViewModel()
+    #if os(tvOS)
+    /// The card actions use only the router, so loaded cards survive a new page.
+    @State private var gridInputs = TVFocusInputs()
+    #endif
     @State private var shuffleLauncher = ShuffleLauncher()
     @Environment(AppRouter.self) private var router
     @Environment(\.locale) private var locale
@@ -859,12 +863,13 @@ struct LibraryCollectionDetailView: View {
                 #if os(tvOS)
                 TVCatalogGrid(
                     items: viewModel.items,
-                    isLoading: viewModel.isLoading,
+                    isLoading: { viewModel.isLoading },
                     hasMore: viewModel.hasMore,
                     onItemTap: { item in
                         router.navigate(to: .itemDetail(browseItem: item))
                     },
-                    onNearEnd: { _ in Task { await loadMoreIfNeeded() } }
+                    onNearEnd: { _ in Task { await loadMoreIfNeeded() } },
+                    cardInputs: gridInputs
                 )
                 #else
                 CatalogGrid(

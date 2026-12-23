@@ -17,7 +17,9 @@ struct TVCatalogGrid: View {
     @Environment(\.locale) private var locale
     @Environment(\.tvCatalogGridAvailableWidth) private var availableWidth
     let items: [BrowseItem]
-    let isLoading: Bool
+    /// Read only by the spinner, so a page that starts loading, often
+    /// mid-scroll, doesn't rebuild the grid.
+    var isLoading: () -> Bool = { false }
     let hasMore: Bool
     let onItemTap: (BrowseItem) -> Void
     let onNearEnd: (Int) -> Void
@@ -33,6 +35,10 @@ struct TVCatalogGrid: View {
     var focusRequest: Int = 0
     var onRowVisibilityChange: ((Range<Int>, Bool) -> Void)? = nil
     var onUserStateChanged: ((BrowseItem, MediaItemUserState) -> Void)? = nil
+    /// New for each parent pass by default, so new actions reach every card.
+    /// A parent whose actions only use its state, model and router can own one
+    /// in `@State`; its cards then survive its updates, such as a new page.
+    var cardInputs = TVFocusInputs()
 
     @Namespace private var gridFocusNamespace
     @FocusState private var focusedItemId: String?
@@ -42,12 +48,12 @@ struct TVCatalogGrid: View {
     @Environment(\.allowsDirectPlayback) private var allowsDirectPlayback
     @Environment(AppRouter.self) private var router
 
-    private let cardInputs = TVFocusInputs()
-
-    /// Values `card(for:at:columnCount:)` reads that can change without a
-    /// new grid from the parent.
+    /// Every value `card(for:prefersDefaultFocus:)` reads, except the actions.
     private struct CardContext: Equatable {
-        let columnCount: Int
+        let item: BrowseItem
+        let prefersDefaultFocus: Bool
+        let cardWidth: CGFloat
+        let aspectOverride: MediaCardAspect?
         let locale: Locale
         let playbackLibraryId: Int?
         let allowsDirectPlayback: Bool
@@ -77,19 +83,28 @@ struct TVCatalogGrid: View {
             rowSpacing: rowSpacing,
             onRowVisibilityChange: onRowVisibilityChange
         ) { index, item in
+            let prefersDefaultFocus = prefersDefaultFocusOnFirstItem && index == 0
             TVFocusContent(
                 inputs: cardInputs,
                 context: CardContext(
-                    columnCount: count,
+                    item: item,
+                    prefersDefaultFocus: prefersDefaultFocus,
+                    cardWidth: cardWidth,
+                    aspectOverride: aspectOverride,
                     locale: locale,
                     playbackLibraryId: playbackLibraryId,
                     allowsDirectPlayback: allowsDirectPlayback
                 ),
                 isFocused: focusedItemId == item.contentId
             ) {
-                card(for: item, at: index, columnCount: count)
+                card(for: item, prefersDefaultFocus: prefersDefaultFocus)
             }
             .equatable()
+            // Outside the skipped card, so it reads the current item count.
+            .onAppear {
+                // Eight rows of lead time still catch fast scrolls that skip cells.
+                if hasMore, index >= items.count - 8 * count { onNearEnd(index) }
+            }
         }
         .focusScope(gridFocusNamespace)
         .focusSection()
@@ -98,18 +113,10 @@ struct TVCatalogGrid: View {
         // Only the first item matters: a pending request lands once it exists.
         .onChange(of: items.first?.contentId) { _, _ in applyFocusRequest(focusRequest) }
 
-        if isLoading {
-            HStack {
-                Spacer()
-                ProgressView()
-                    .tint(.siloOnSurface)
-                    .padding()
-                Spacer()
-            }
-        }
+        TVCatalogGridFooter(isLoading: isLoading)
     }
 
-    private func card(for item: BrowseItem, at index: Int, columnCount: Int) -> some View {
+    private func card(for item: BrowseItem, prefersDefaultFocus: Bool) -> some View {
         let boxSet = item.isBoxSet ? item.boxSet : nil
         return TVMediaCard(
             title: EpisodeCardCaption.cardTitle(for: item),
@@ -128,7 +135,7 @@ struct TVCatalogGrid: View {
             playAction: playAction(for: item),
             cardWidth: cardWidth,
             aspect: aspectOverride ?? (item.isAudiobook ? .square : .poster),
-            prefersDefaultFocus: prefersDefaultFocusOnFirstItem && index == 0,
+            prefersDefaultFocus: prefersDefaultFocus,
             defaultFocusNamespace: gridFocusNamespace,
             focusBinding: $focusedItemId,
             focusContentId: item.contentId,
@@ -136,10 +143,6 @@ struct TVCatalogGrid: View {
             boxSet: boxSet,
             onUserStateChanged: onUserStateChanged.map { update in { update(item, $0) } }
         )
-        .onAppear {
-            // Eight rows of lead time still catch fast scrolls that skip cells.
-            if hasMore, index >= items.count - 8 * columnCount { onNearEnd(index) }
-        }
     }
 
     private func open(_ item: BrowseItem) {
@@ -167,6 +170,24 @@ struct TVCatalogGrid: View {
         guard let firstItemId = items.first?.contentId else { return }
         lastAppliedFocusRequest = request
         focusedItemId = firstItemId
+    }
+}
+
+/// The spinner under a grid while its next page loads. A view of its own so
+/// nothing else observes the flag.
+struct TVCatalogGridFooter: View {
+    let isLoading: () -> Bool
+
+    var body: some View {
+        if isLoading() {
+            HStack {
+                Spacer()
+                ProgressView()
+                    .tint(.siloOnSurface)
+                    .padding()
+                Spacer()
+            }
+        }
     }
 }
 

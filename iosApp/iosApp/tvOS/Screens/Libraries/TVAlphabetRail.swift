@@ -17,6 +17,8 @@ struct TVAlphabetRail: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private let letterInputs = TVFocusInputs()
+
     private var isExpanded: Bool { focusedLetter != nil }
 
     private static let fallbackLetters: [String] = {
@@ -37,15 +39,23 @@ struct TVAlphabetRail: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 4) {
                     ForEach(letters, id: \.self) { letter in
-                        LetterButton(
-                            letter: letter,
-                            isSelected: isSelected(letter),
-                            isExpanded: isExpanded,
-                            action: {
-                                onSelect(Self.prefix(for: letter))
-                            }
-                        )
-                        .focused($focusedLetter, equals: letter)
+                        // Each letter draws its own focus, so a move within
+                        // the rail changes nothing passed in here.
+                        TVFocusContent(
+                            inputs: letterInputs,
+                            context: [isSelected(letter), isExpanded]
+                        ) {
+                            LetterButton(
+                                letter: letter,
+                                isSelected: isSelected(letter),
+                                isExpanded: isExpanded,
+                                action: {
+                                    onSelect(Self.prefix(for: letter))
+                                }
+                            )
+                            .focused($focusedLetter, equals: letter)
+                        }
+                        .equatable()
                     }
                 }
                 .frame(

@@ -312,6 +312,13 @@ struct SearchView: View {
     @State private var viewModel = SearchViewModel(includesPeople: true, includesEpisodes: true, includesBoxSets: true)
     @State private var requestsViewModel = RequestSearchSectionViewModel()
     #endif
+    #if os(tvOS)
+    /// State, unlike a row's inputs: `content` reads only the model, the
+    /// router and the locale, never a value the parent passes in.
+    @State private var resultInputs = TVFocusInputs()
+    /// Keeps the title cards when another page of results arrives.
+    @State private var gridInputs = TVFocusInputs()
+    #endif
     @State private var navPrefs = AppNavPreferences.shared
     @Environment(AppRouter.self) private var router
     @Environment(\.locale) private var locale
@@ -581,7 +588,14 @@ struct SearchView: View {
                     #endif
                 }
 
+                #if os(tvOS)
+                // The page body runs on every typed letter, while the old
+                // results stay up. Skip them until the model changes them.
+                TVFocusContent(inputs: resultInputs, context: locale) { content }
+                    .equatable()
+                #else
                 content
+                #endif
 
                 // TMDB titles the library can't answer — the request
                 // system's organic entry point. Renders nothing when the
@@ -911,7 +925,6 @@ struct SearchView: View {
             TVSectionHeader(title: AppLanguage.string(.boxSetsSearchHeading, locale: locale))
             TVCatalogGrid(
                 items: cards,
-                isLoading: false,
                 hasMore: false,
                 onItemTap: { _ in },
                 onNearEnd: { _ in },
@@ -956,7 +969,7 @@ struct SearchView: View {
 #if os(tvOS)
             TVCatalogGrid(
                 items: viewModel.results,
-                isLoading: viewModel.isSearching,
+                isLoading: { viewModel.isSearching },
                 hasMore: viewModel.hasMore,
                 onItemTap: { router.navigate(to: .itemDetail(browseItem: $0)) },
                 onNearEnd: { _ in
@@ -964,7 +977,8 @@ struct SearchView: View {
                 },
                 columnCount: 6,
                 cardWidth: 220,
-                prefersDefaultFocusOnFirstItem: true
+                prefersDefaultFocusOnFirstItem: true,
+                cardInputs: gridInputs
             )
 #elseif os(iOS)
             if isExpandedDuo, case let sections = SearchResultSection.sections(for: viewModel.results),

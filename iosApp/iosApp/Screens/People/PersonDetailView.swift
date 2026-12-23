@@ -382,6 +382,8 @@ private struct TVPersonDetailContent: View {
     let person: Person
     var viewModel: PersonDetailViewModel
 
+    /// The card actions use only the router, so loaded cards survive a new page.
+    @State private var gridInputs = TVFocusInputs()
     @Environment(AppRouter.self) private var router
     @Environment(\.locale) private var locale
 
@@ -411,7 +413,7 @@ private struct TVPersonDetailContent: View {
                     } else {
                         TVCatalogGrid(
                             items: viewModel.items,
-                            isLoading: viewModel.isLoadingItems,
+                            isLoading: { viewModel.isLoadingItems },
                             hasMore: viewModel.hasMore,
                             onItemTap: { item in
                                 router.navigate(to: .itemDetail(browseItem: item))
@@ -420,7 +422,8 @@ private struct TVPersonDetailContent: View {
                                 Task { await viewModel.loadMoreIfNeeded() }
                                 let end = min(index + 48, viewModel.items.count)
                                 viewModel.prefetchPosters(in: index..<end)
-                            }
+                            },
+                            cardInputs: gridInputs
                         )
                     }
                 }

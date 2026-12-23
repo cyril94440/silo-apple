@@ -3,6 +3,10 @@ import SwiftUI
 /// List of recently watched items from the user's history.
 struct HistoryView: View {
     @State private var viewModel = HistoryViewModel()
+    #if os(tvOS)
+    /// The card actions use only the router, so loaded cards survive a new page.
+    @State private var gridInputs = TVFocusInputs()
+    #endif
     @Environment(AppRouter.self) private var router
     @Environment(\.locale) private var locale
 
@@ -49,12 +53,13 @@ struct HistoryView: View {
                 #if os(tvOS)
                 TVCatalogGrid(
                     items: viewModel.items,
-                    isLoading: viewModel.isLoading,
+                    isLoading: { viewModel.isLoading },
                     hasMore: viewModel.hasMore,
                     onItemTap: { item in
                         router.navigate(to: .itemDetail(browseItem: item))
                     },
-                    onNearEnd: { _ in Task { await viewModel.load(reset: false) } }
+                    onNearEnd: { _ in Task { await viewModel.load(reset: false) } },
+                    cardInputs: gridInputs
                 )
                 #else
                 CatalogGrid(

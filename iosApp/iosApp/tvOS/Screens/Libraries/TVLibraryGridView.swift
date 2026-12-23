@@ -40,6 +40,9 @@ struct TVLibraryGridView: View {
     @State private var gridFocusRequest = 0
     @State private var lastShellFocusRequest = 0
     @State private var shuffleLauncher = ShuffleLauncher()
+    /// The card actions use only the model, the router and the page's library,
+    /// so loaded cards survive a new page and focus crossing to the menu.
+    @State private var gridInputs = TVFocusInputs()
 
     @Environment(AppRouter.self) private var router
     @Environment(\.locale) private var locale
@@ -219,7 +222,7 @@ struct TVLibraryGridView: View {
                 } else {
                     TVCatalogGrid(
                         items: viewModel.items,
-                        isLoading: viewModel.isLoading,
+                        isLoading: { viewModel.isLoading },
                         hasMore: viewModel.hasMore,
                         onItemTap: { item in
                             router.navigate(to: .itemDetail(browseItem: item, libraryId: libraryId))
@@ -230,7 +233,8 @@ struct TVLibraryGridView: View {
                         focusRequest: gridFocusRequest,
                         onRowVisibilityChange: { range, isVisible in
                             viewModel.setPosterRowVisibility(range, isVisible: isVisible)
-                        }
+                        },
+                        cardInputs: gridInputs
                     )
                     .padding(.horizontal, SiloTheme.safePadding)
                 }

@@ -24,6 +24,7 @@ struct CalendarDayShelf: View {
     /// (returning from a detail page) can't yank focus back to a
     /// previously-selected row while the user is browsing elsewhere.
     @State private var lastAppliedFocusRequest = 0
+    private let cardInputs = TVFocusInputs()
     #endif
 
     var body: some View {
@@ -69,11 +70,20 @@ struct CalendarDayShelf: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: HorizontalMediaRailLayout.cardAlignment, spacing: cardSpacing) {
                 ForEach(events) { event in
-                    CalendarEventCard(
-                        event: event,
-                        action: { onEventTap(event) },
-                        focusedItemId: shelfFocusBinding
-                    )
+                    #if os(tvOS)
+                    // Everything the card takes comes from the parent, so
+                    // `cardInputs` covers it; the card reads its own locale.
+                    TVFocusContent(
+                        inputs: cardInputs,
+                        context: event.contentId,
+                        isFocused: focusedItemId == event.contentId
+                    ) {
+                        card(for: event)
+                    }
+                    .equatable()
+                    #else
+                    card(for: event)
+                    #endif
                 }
             }
             #if os(tvOS)
@@ -98,6 +108,14 @@ struct CalendarDayShelf: View {
             firstItemId: events.first?.contentId
         )
         #endif
+    }
+
+    private func card(for event: CalendarEvent) -> some View {
+        CalendarEventCard(
+            event: event,
+            action: { onEventTap(event) },
+            focusedItemId: shelfFocusBinding
+        )
     }
 
     private var emptyRow: some View {

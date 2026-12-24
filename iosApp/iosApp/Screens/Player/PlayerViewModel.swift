@@ -13706,7 +13706,7 @@ extension PlayerViewModel {
         guard !isAudioOnlyAetherLoad else { return nil }
         let engine = aetherPlaybackController.engine
         var ahead = engine.bufferedPosition - engine.currentTime
-        if let loaded = aetherPlaybackController.nativeTransport?.loadedAheadSeconds {
+        if let loaded = aetherPlaybackController.nativeLoadedAheadSeconds {
             ahead = ahead.isFinite ? max(ahead, loaded) : loaded
         }
         return ahead.isFinite ? ahead : nil

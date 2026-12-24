@@ -73,9 +73,6 @@ final class AetherPlaybackController {
         /// The player holds an item. Aether removes it when it tears the video
         /// down for the background.
         var hasItem = true
-        /// Media AVPlayer has loaded past its playhead, in seconds, from the
-        /// item's own loaded ranges; nil when it reports none.
-        var loadedAheadSeconds: Double? = nil
     }
 
     struct ScopedEvent {
@@ -243,10 +240,17 @@ final class AetherPlaybackController {
             NativeTransport(
                 status: $0.timeControlStatus,
                 waitingReason: $0.reasonForWaitingToPlay,
-                hasItem: $0.currentItem != nil,
-                loadedAheadSeconds: $0.currentItem.flatMap(Self.loadedAheadSeconds)
+                hasItem: $0.currentItem != nil
             )
         }
+    }
+
+    /// Media AVPlayer has loaded past its playhead, in seconds, from the
+    /// item's own loaded ranges; nil when it reports none. Apart from
+    /// `nativeTransport`, which is read several times a clock tick: AVPlayer
+    /// may answer this from another process.
+    var nativeLoadedAheadSeconds: Double? {
+        observedPlayer?.currentItem.flatMap(Self.loadedAheadSeconds)
     }
 
     /// The end of the loaded range that holds the item's playhead, less the

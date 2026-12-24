@@ -409,6 +409,8 @@ final class RemotePlaybackIdentityManager {
         // open, so this probes the restored identity. See the helper for why
         // it can't be folded into `clearCachesForTemporaryIdentityChange(temporaryIdentityActive:)`.
         refreshProbesAfterIdentityChange()
+        // Home may already be on screen, and can't observe the owner change.
+        NotificationCenter.default.post(name: .homeSectionsShouldRefresh, object: nil)
         return ended
     }
 

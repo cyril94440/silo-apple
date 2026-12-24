@@ -12,7 +12,7 @@ struct HomeWatchStateObserver: ViewModifier {
 
     @State private var watchStateRefresh: Task<Void, Never>?
     @State private var watchStateRefreshPending = false
-    @State private var hasObservedWatchState = false
+    @State private var watch = Watch.notStarted
     #if os(macOS)
     @State private var watchStateWindowVisible = false
     #endif
@@ -36,6 +36,14 @@ struct HomeWatchStateObserver: ViewModifier {
         let credential: CredentialOwnerSnapshot
     }
 
+    private enum Watch: Equatable {
+        /// Home just appeared, and reads the server itself.
+        case notStarted
+        case running(WatchStateScope)
+        /// Home stayed mounted under a cover or in the background.
+        case interrupted
+    }
+
     private var watchStateScope: WatchStateScope? {
         guard observesWatchState else { return nil }
         return WatchStateScope(serverID: ServerRegistry.shared.activeServerId, owner: SessionOwner.current(),
@@ -52,24 +60,32 @@ struct HomeWatchStateObserver: ViewModifier {
             #endif
             .task(id: watchStateScope) {
                 cancelWatchStateRefresh()
-                guard observesWatchState else { return }
-                // Return to the server even if the socket is unavailable.
-                if hasObservedWatchState { scheduleWatchStateRefresh() }
-                hasObservedWatchState = true
+                guard let scope = watchStateScope else {
+                    if watch != .notStarted { watch = .interrupted }
+                    return
+                }
+                // Return to the server even if the socket is unavailable. The
+                // same scope arrives twice as Home appears.
+                if watch != .notStarted, watch != .running(scope) { scheduleWatchStateRefresh() }
+                watch = .running(scope)
                 await HomeWatchStateRealtime.observe { scheduleWatchStateRefresh() }
             }
-            .onDisappear { cancelWatchStateRefresh() }
+            .onDisappear {
+                cancelWatchStateRefresh()
+                watch = .notStarted
+            }
     }
 
     private func scheduleWatchStateRefresh() {
         guard observesWatchState else { return }
         watchStateRefreshPending = true
         guard watchStateRefresh == nil else { return }
-        let scope = watchStateScope
         watchStateRefresh = Task {
             while watchStateRefreshPending && !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
-                guard watchStateScope == scope else { break }
+                // Read as whoever owns the session now: a phone's playback
+                // profile can end during the wait.
+                guard observesWatchState else { break }
                 watchStateRefreshPending = false
                 StartupContentPrefetcher.invalidateHomeSectionsInFlight()
                 await viewModel.loadSections()

@@ -382,15 +382,20 @@ enum PosterImageCache {
 
     /// Replace the neighbour window: cancel URLs that fell out of it and
     /// start only the ones not already in flight, in the order given. Called
-    /// once per rested selection, never per focus change.
+    /// once per rested selection, never per focus change. `selected` is the
+    /// rested card's own backdrop: a download that began while the card was a
+    /// neighbour keeps running, and the hero's request joins it.
     @MainActor
-    static func warmNeighborBackdrops(_ urlStrings: [String]) {
+    static func warmNeighborBackdrops(_ urlStrings: [String], selected: String?) {
         var seen = Set<URL>()
         let urls = urlStrings
             .compactMap { $0.isEmpty ? nil : URL(string: $0) }
             .filter { seen.insert($0).inserted }
-        let stale = warmedNeighborBackdropURLs.subtracting(urls)
         let fresh = urls.filter { !warmedNeighborBackdropURLs.contains($0) }
+        if let selected = selected.flatMap(URL.init(string:)), warmedNeighborBackdropURLs.contains(selected) {
+            seen.insert(selected)
+        }
+        let stale = warmedNeighborBackdropURLs.subtracting(seen)
         warmedNeighborBackdropURLs = seen
         if !stale.isEmpty { neighborBackdropPrefetcher.stopPrefetching(with: artworkRequests(stale)) }
         if !fresh.isEmpty { neighborBackdropPrefetcher.startPrefetching(with: artworkRequests(fresh)) }

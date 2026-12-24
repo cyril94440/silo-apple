@@ -894,7 +894,7 @@ final class TVFocusMarqueeModel {
         backdropTask = nil
         backdropContentID = candidate.id
         updateBackdropIfReady()
-        PosterImageCache.warmNeighborBackdrops(pendingNeighborBackdropURLs)
+        PosterImageCache.warmNeighborBackdrops(pendingNeighborBackdropURLs, selected: resolvedArtwork?.url)
         pendingNeighborBackdropURLs = []
     }
 

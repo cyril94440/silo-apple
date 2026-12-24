@@ -16,6 +16,7 @@
 //
 
 import Foundation
+import Synchronization
 
 enum SubtitleAutoSelection: Equatable {
     /// User had no preferences that point at a track, or already had
@@ -570,11 +571,19 @@ struct SubtitleAutoResolver {
             .replacingOccurrences(of: "_", with: "-")
     }
 
+    /// Canonical codes by primary subtag. A detail page resolves the automatic
+    /// subtitle in its body, comparing every track's language several times,
+    /// and parsing a `Locale` is the slow part of each comparison.
+    private static let canonicalLanguages = Mutex<[String: String]>([:])
+
     private static func canonicalPrimaryLanguage(_ identifier: String) -> String {
         let primary = identifier.split(separator: "-").first.map(String.init) ?? identifier
+        if let known = canonicalLanguages.withLock({ $0[primary] }) { return known }
         let languageCode = Locale(identifier: primary).language.languageCode
-        return languageCode?.identifier(.alpha2)
+        let canonical = languageCode?.identifier(.alpha2)
             ?? languageCode?.identifier(.alpha3)
             ?? primary
+        canonicalLanguages.withLock { $0[primary] = canonical }
+        return canonical
     }
 }

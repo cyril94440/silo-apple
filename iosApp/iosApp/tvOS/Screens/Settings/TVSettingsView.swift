@@ -521,16 +521,22 @@ struct TVSettingsView: View {
     private var paneContent: some View {
         switch selectedCategory {
         case .general:
-            TVGeneralSettingsPane(
-                viewModel: viewModel,
-                detailFocus: $detailFocus,
-                presentPicker: presentPicker,
-                changePairedProfile: router.switchProfile,
-                openNotInterested: { router.navigate(to: .notInterested) },
-                onRequestDisableWatchParty: { modal = .leaveWatchParty }
-            )
+            TVFocusContent(inputs: paneInputs, context: locale) {
+                TVGeneralSettingsPane(
+                    viewModel: viewModel,
+                    detailFocus: $detailFocus,
+                    presentPicker: presentPicker,
+                    changePairedProfile: router.switchProfile,
+                    openNotInterested: { router.navigate(to: .notInterested) },
+                    onRequestDisableWatchParty: { modal = .leaveWatchParty }
+                )
+            }
+            .equatable()
         case .appearance:
-            TVAppearanceSettingsPane(detailFocus: $detailFocus)
+            TVFocusContent(inputs: paneInputs, context: locale) {
+                TVAppearanceSettingsPane(detailFocus: $detailFocus)
+            }
+            .equatable()
         case .playback:
             TVFocusContent(inputs: paneInputs, context: locale) {
                 TVPlaybackSettingsPane(
@@ -547,13 +553,16 @@ struct TVSettingsView: View {
         case .accountServer:
             accountServerPane
         case .supportAbout:
-            TVSupportAboutSettingsPane(
-                diagnosticsModel: diagnosticsModel,
-                detailFocus: $detailFocus,
-                presentPrivacyPolicy: { modal = .privacyPolicy },
-                presentAcknowledgements: { modal = .acknowledgements },
-                presentSourceCode: { modal = .sourceCode }
-            )
+            TVFocusContent(inputs: paneInputs, context: locale) {
+                TVSupportAboutSettingsPane(
+                    diagnosticsModel: diagnosticsModel,
+                    detailFocus: $detailFocus,
+                    presentPrivacyPolicy: { modal = .privacyPolicy },
+                    presentAcknowledgements: { modal = .acknowledgements },
+                    presentSourceCode: { modal = .sourceCode }
+                )
+            }
+            .equatable()
         }
     }
 

@@ -20,8 +20,6 @@ struct TVHeroAmbientWash: View {
     let animatesChanges: Bool
     let crossfadeDuration: Double
 
-    @Environment(\.displayScale) private var displayScale
-
     private static let glowScale: CGFloat = 1.12
     private static let glowRadius: CGFloat = 36
     private static let glowOpacity: Double = 0.55
@@ -76,9 +74,29 @@ struct TVHeroAmbientWash: View {
                 }
             }
             .animation(animatesChanges ? .easeInOut(duration: crossfadeDuration) : nil, value: cover)
+            .modifier(TVSoftLayer(size: geometry.size))
+        }
+    }
+}
+
+/// Renders blurry full-screen `content` at one pixel per point and enlarges
+/// it: nothing in it is fine enough to tell apart from a native rendering,
+/// and at 4K that draws a quarter of the pixels in every frame of a crossfade.
+private struct TVSoftLayer: ViewModifier {
+    /// The content's size in points.
+    let size: CGSize
+
+    @Environment(\.displayScale) private var displayScale
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: size.width, height: size.height)
+            .scaleEffect(1 / displayScale, anchor: .topLeading)
+            .frame(width: size.width / displayScale, height: size.height / displayScale, alignment: .topLeading)
             .drawingGroup(opaque: true, colorMode: .extendedLinear)
             .colorEffect(ShaderLibrary.siloDither(.float(Float(displayScale))))
-        }
+            .scaleEffect(displayScale, anchor: .topLeading)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 }
 #endif

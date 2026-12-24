@@ -96,19 +96,58 @@ final class TVCardBadges {
         scale: CGFloat,
         locale: Locale
     ) {
+        prepare(items.map { item in
+            Card(
+                data: OverlayData.from(item),
+                played: item.userState?.played == true,
+                episodesLeft: layout == .thumbnail ? nil : item.userState?.episodesLeft,
+                variant: layout == .thumbnail ? .wide : .poster,
+                size: size
+            )
+        }, scale: scale, locale: locale)
+    }
+
+    /// The same for the cards of a poster grid. A box set's card has badges
+    /// of its own.
+    func prepare(
+        _ items: some Sequence<BrowseItem>,
+        scale: CGFloat,
+        locale: Locale,
+        size: (BrowseItem) -> CGSize
+    ) {
+        prepare(items.filter { !$0.isBoxSet }.map { item in
+            Card(
+                data: OverlayData.from(item),
+                played: item.userState?.played == true,
+                episodesLeft: item.userState?.episodesLeft,
+                variant: .poster,
+                size: size(item)
+            )
+        }, scale: scale, locale: locale)
+    }
+
+    private struct Card {
+        let data: OverlayData
+        let played: Bool
+        let episodesLeft: Int?
+        let variant: CardOverlays.Variant
+        let size: CGSize
+    }
+
+    private func prepare(_ cards: [Card], scale: CGFloat, locale: Locale) {
         let store = OverlayPrefsStore.shared
         guard !store.prefs.drawsUploadedImages(from: store.images) else { return }
         let posterSize = UICustomizationPreferences.shared.cardPresentation.posterSize
-        prepare(items.map { item in
+        prepare(cards.map { card in
             Key(
-                data: store.enabled ? OverlayData.from(item).shown(by: store.prefs) : nil,
-                played: item.userState?.played == true,
-                episodesLeft: layout == .thumbnail ? nil : item.userState?.episodesLeft,
+                data: store.enabled ? card.data.shown(by: store.prefs) : nil,
+                played: card.played,
+                episodesLeft: card.episodesLeft,
                 prefs: store.prefs,
-                variant: layout == .thumbnail ? .wide : .poster,
+                variant: card.variant,
                 hasProgressBar: false,
-                width: size.width,
-                height: size.height,
+                width: card.size.width,
+                height: card.size.height,
                 posterSize: posterSize,
                 scale: scale,
                 locale: locale

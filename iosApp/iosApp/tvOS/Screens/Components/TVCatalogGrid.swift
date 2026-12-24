@@ -15,6 +15,7 @@ import SwiftUI
 ///   `tvCatalogGridWidthFitting()` it also shows no more columns than fit.
 struct TVCatalogGrid: View {
     @Environment(\.locale) private var locale
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.tvCatalogGridAvailableWidth) private var availableWidth
     let items: [BrowseItem]
     /// Read only by the spinner, so a page that starts loading, often
@@ -81,7 +82,10 @@ struct TVCatalogGrid: View {
             columnCount: count,
             columnSpacing: columnSpacing,
             rowSpacing: rowSpacing,
-            onRowVisibilityChange: onRowVisibilityChange
+            onRowVisibilityChange: { range, isVisible in
+                onRowVisibilityChange?(range, isVisible)
+                if isVisible { prepareBadges(after: range) }
+            }
         ) { index, item in
             let prefersDefaultFocus = prefersDefaultFocusOnFirstItem && index == 0
             // Each card draws its own focus. Reading `focusedItemId` here would
@@ -135,7 +139,7 @@ struct TVCatalogGrid: View {
             action: { open(item) },
             playAction: playAction(for: item),
             cardWidth: cardWidth,
-            aspect: aspectOverride ?? (item.isAudiobook ? .square : .poster),
+            aspect: aspect(for: item),
             prefersDefaultFocus: prefersDefaultFocus,
             defaultFocusNamespace: gridFocusNamespace,
             focusBinding: $focusedItemId,
@@ -144,6 +148,20 @@ struct TVCatalogGrid: View {
             boxSet: boxSet,
             onUserStateChanged: onUserStateChanged.map { update in { update(item, $0) } }
         )
+    }
+
+    private func aspect(for item: BrowseItem) -> MediaCardAspect {
+        aspectOverride ?? (item.isAudiobook ? .square : .poster)
+    }
+
+    /// Draws the badges of the rows below `range` before they scroll in.
+    private func prepareBadges(after range: Range<Int>) {
+        TVCardBadges.shared.prepare(
+            items.dropFirst(range.upperBound).prefix(range.count * ArtworkLookahead.rowsAhead),
+            scale: displayScale, locale: locale
+        ) { item in
+            TVMediaCard.artworkSize(cardWidth: cardWidth, aspect: aspect(for: item))
+        }
     }
 
     private func open(_ item: BrowseItem) {

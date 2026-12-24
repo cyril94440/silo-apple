@@ -322,6 +322,28 @@ final class SeriesHierarchyLoadingTests: XCTestCase {
         XCTAssertNil(model.seriesLoadErrorMessage)
     }
 
+    /// A refresh that brings nothing new must not rebuild the page.
+    func testReloadingTheSameHierarchyPublishesNothing() async throws {
+        let model = ItemDetailViewModel()
+        defer { clearCache() }
+        let load = {
+            await model.loadSeasons(seriesId: self.seriesId, fetchSeasons: { _ in try self.seasons([1]) },
+                                    fetchEpisodes: { _, _ in try self.episodes([1, 2]) })
+        }
+        await load()
+        XCTAssertEqual(model.seriesEpisodeWindow.episodes.count, 2)
+
+        let changed = expectation(description: "hierarchy published")
+        changed.isInverted = true
+        withObservationTracking {
+            _ = (model.seasons, model.selectedSeason, model.episodes, model.seriesEpisodeWindow)
+        } onChange: {
+            changed.fulfill()
+        }
+        await load()
+        await fulfillment(of: [changed], timeout: 0.1)
+    }
+
     func testResponseGateRetainsAnEarlyResponse() async {
         let gate = ResponseGate<Int>()
         await gate.finish(42)

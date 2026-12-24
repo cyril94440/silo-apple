@@ -1562,7 +1562,8 @@ class ItemDetailViewModel {
             let sorted = response.sortedEpisodes
             if !isSuperseded {
                 ResponseCache.shared.set(response, for: key)
-                episodesBySeason[seasonNumber] = sorted
+                // Writing one key redraws the page even when nothing changed.
+                if episodesBySeason[seasonNumber] != sorted { episodesBySeason[seasonNumber] = sorted }
             }
             if selectedSeason == nil || selectedSeason?.seasonNumber == seasonNumber {
                 if !isSuperseded { episodes = sorted }

@@ -2,7 +2,7 @@ import Foundation
 
 /// A continuous run of loaded seasons. A missing page is a boundary, while
 /// a successfully loaded empty season can be crossed. Matches Android TV.
-struct SeriesEpisodeWindow {
+struct SeriesEpisodeWindow: Equatable {
     let episodes: [EpisodeListItem]
     let previousSeason: Int?
     let nextSeason: Int?

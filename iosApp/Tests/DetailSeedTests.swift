@@ -183,6 +183,23 @@ final class DetailSeedTests: XCTestCase {
         XCTAssertNil(DetailSeedStore.seed(for: seriesId))
     }
 
+    func testAFetchedDetailEqualToTheSeedStillEndsTheProvisionalState() async throws {
+        try offerSeriesSeed()
+        let model = ItemDetailViewModel()
+        model.hydrateFromCache(contentId: seriesId)
+        let seeded = try XCTUnwrap(model.detail)
+
+        await model.loadDetail(
+            contentId: seriesId,
+            fetchDetail: { _ in seeded },
+            fetchSeasons: { _ in try Self.seasons([1]) },
+            fetchEpisodes: { _, _ in EpisodesResponse(episodes: []) }
+        )
+
+        XCTAssertEqual(model.detail, seeded)
+        XCTAssertFalse(model.isDetailProvisional)
+    }
+
     func testFailedFetchWhileSeededSurfacesTheError() async throws {
         try offerSeriesSeed()
         let model = ItemDetailViewModel()

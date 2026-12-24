@@ -748,7 +748,7 @@ struct SectionsResponse: Codable {
 
 // MARK: - Item Detail
 
-struct ItemDetail: Codable {
+struct ItemDetail: Codable, Equatable {
     let contentId: String
     let type: String
     let status: String?

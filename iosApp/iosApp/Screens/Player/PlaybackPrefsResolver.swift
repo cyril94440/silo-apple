@@ -530,8 +530,11 @@ struct SubtitleAutoResolver {
     /// sidecar's title is often its file name, and the French "comment"
     /// ("how") starts many titles.
     private static func titleIndicatesCommentary(_ title: String?) -> Bool {
-        guard let title else { return false }
-        return title.lowercased().range(of: #"(^|[^a-z0-9])comment[a-z]"#, options: .regularExpression) != nil
+        guard let title = title?.lowercased() else { return false }
+        // A detail page resolves in its body and tests each track many times;
+        // the plain search spares nearly all of them the slow pattern.
+        return title.contains("comment")
+            && title.range(of: #"(^|[^a-z0-9])comment[a-z]"#, options: .regularExpression) != nil
     }
 
     /// CC/SDH detection from the track title, for files that label the

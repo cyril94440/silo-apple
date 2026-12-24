@@ -7,7 +7,6 @@ final class TVSkylineRowInputsTests: XCTestCase {
     private func rows(
         _ titles: [String] = ["One", "Two", "Three"],
         contentFocusToken: Int = 0,
-        detailReturnFocusRequest: Int = 0,
         isTopMenuFocused: Bool = false,
         language: String = "en"
     ) -> [TVSkylineRowInputs] {
@@ -22,7 +21,6 @@ final class TVSkylineRowInputsTests: XCTestCase {
                 sections: sections,
                 index: index,
                 contentFocusToken: contentFocusToken,
-                detailReturnFocusRequest: detailReturnFocusRequest,
                 isTopMenuFocused: isTopMenuFocused,
                 locale: Locale(identifier: language),
                 displayScale: 2
@@ -41,7 +39,6 @@ final class TVSkylineRowInputsTests: XCTestCase {
     }
 
     func testAChangeEveryRowUsesReachesThemAll() {
-        XCTAssertEqual(rebuilt(rows(detailReturnFocusRequest: 1)), [0, 1, 2])
         XCTAssertEqual(rebuilt(rows(language: "fr")), [0, 1, 2])
         // A row's callbacks look at the other rows too.
         XCTAssertEqual(rebuilt(rows(["One", "Two", "Renamed"])), [0, 1, 2])

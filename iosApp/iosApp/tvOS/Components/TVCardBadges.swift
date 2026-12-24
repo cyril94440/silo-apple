@@ -75,8 +75,10 @@ final class TVCardBadges {
         guard drawing == nil, !waiting.isEmpty else { return }
         drawing = Task(priority: .utility) {
             while !waiting.isEmpty {
-                draw(waiting.removeFirst())
+                // Sleep first: the focus move that queued these is still being
+                // handled, and drawing runs on the main thread too.
                 try? await Task.sleep(for: .milliseconds(16))
+                draw(waiting.removeFirst())
             }
             drawing = nil
         }

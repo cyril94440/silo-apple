@@ -98,7 +98,10 @@ private struct MediaActionFeedbackModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .personalStateNoticeAlert($feedback.notice)
+            // Every card carries this, and Apple TV has no haptics.
+            #if !os(tvOS)
             .sensoryFeedback(.success, trigger: feedback.appliedCount)
+            #endif
     }
 }
 
@@ -107,7 +110,9 @@ private struct PersonalStateNoticeAlert: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            #if !os(tvOS)
             .sensoryFeedback(trigger: notice) { _, notice in notice?.haptic }
+            #endif
             .alert(
                 notice?.title ?? "",
                 isPresented: Binding(

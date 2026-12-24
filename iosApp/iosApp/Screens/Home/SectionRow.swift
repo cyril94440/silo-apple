@@ -59,9 +59,6 @@ struct SectionRow: View {
     var focusRequest: Int = 0
     /// Optional exact item target for the programmatic focus kick.
     var focusRequestItemId: String? = nil
-    /// tvOS detail-pop token forwarded to `MediaRow`; the row's ownership gate
-    /// ensures only the launch row restores its exact previously focused card.
-    var detailReturnFocusRequest: Int = 0
     var onMoveUp: (() -> Void)? = nil
     /// tvOS-only: card-focus reports forwarded from `MediaRow` so hosts
     /// can drive the Skyline focus marquee with `(item, row title)`.
@@ -197,7 +194,6 @@ struct SectionRow: View {
             prefersDefaultFocusOnFirstItem: prefersDefaultFocusOnFirstItem,
             defaultFocusPriority: defaultFocusPriority,
             focusRequest: focusRequest,
-            detailReturnFocusRequest: detailReturnFocusRequest,
             onMoveUp: onMoveUp,
             onCollectionFocus: onCollectionFocus,
             cardWidth: cardWidth,
@@ -222,7 +218,6 @@ struct SectionRow: View {
             defaultFocusPriority: defaultFocusPriority,
             focusRequest: focusRequest,
             focusRequestItemId: focusRequestItemId,
-            detailReturnFocusRequest: detailReturnFocusRequest,
             onRemoveFromContinueWatching: section.offersHomeDismissal ? onRemoveFromContinueWatching : nil,
             onOpenContextDetail: nil,
             showsPlayInContextMenu: isContinueWatching,

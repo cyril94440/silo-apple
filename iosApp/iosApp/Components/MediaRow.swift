@@ -20,6 +20,8 @@ enum MediaRowLayout {
 struct TVRowRestoration {
     @Observable final class Owner {
         var sectionId: String?
+        /// Bumped each time a page opened from one of the rows pops.
+        var detailReturnRequest = 0
     }
 
     let owner: Owner
@@ -79,9 +81,6 @@ struct MediaRow: View {
     /// request retains its existing first-item behavior. Skyline uses this to
     /// restore the exact card last focused in the preceding row.
     var focusRequestItemId: String? = nil
-    /// Monotonic token emitted when a card-pushed detail route pops. The row
-    /// that still owns restoration reclaims its exact last-focused card.
-    var detailReturnFocusRequest: Int = 0
     var onRemoveFromContinueWatching: ((SectionItem) -> Void)? = nil
     /// Optional tvOS context-menu route used by Continue Watching. Select can
     /// remain a direct resume action while long press still exposes the parent
@@ -563,12 +562,9 @@ struct MediaRow: View {
         // the row's outer stack.
         .onAppear { applyFocusRequest(focusRequest, proxy: rowProxy) }
         .onChange(of: focusRequest) { _, request in applyFocusRequest(request, proxy: rowProxy) }
-        .onAppear {
-            restoreFocusAfterDetailReturn(detailReturnFocusRequest, proxy: rowProxy)
-        }
-        .onChange(of: detailReturnFocusRequest) { _, request in
+        .modifier(TVDetailReturnObserver(row: focusRestorationOwner) { request in
             restoreFocusAfterDetailReturn(request, proxy: rowProxy)
-        }
+        })
         .onChange(of: items.map(\.contentId)) { oldIds, newIds in
             if let id = lastFocusedItemId,
                let before = oldIds.firstIndex(of: id),
@@ -868,6 +864,20 @@ struct TVRowRestorationObserver: ViewModifier {
         content.onChange(of: row?.isOwner == true) { _, ownsFocus in
             if !ownsFocus { didLoseOwnership() }
         }
+    }
+}
+
+/// Hands a row the feed's return token without the row's body reading it, so
+/// Back doesn't rebuild the cards of every live row.
+struct TVDetailReturnObserver: ViewModifier {
+    let row: TVRowRestoration?
+    let restore: (Int) -> Void
+
+    func body(content: Content) -> some View {
+        let request = row?.owner.detailReturnRequest ?? 0
+        content
+            .onAppear { restore(request) }
+            .onChange(of: request) { _, request in restore(request) }
     }
 }
 

@@ -22,8 +22,9 @@ struct TVSkylineSectionFeed: View {
     var marqueeScale: TVFocusMarquee.Scale = .home
     /// Focus hand-down token from the shell — claims the first card on entry.
     var focusRequest: Int = 0
-    /// Return token from a card-pushed detail page. Every row receives it, but
-    /// only the row that owned focus before the push may reclaim its last card.
+    /// Return token from a card-pushed detail page. It reaches the rows through
+    /// `restorationOwner`, and only the row that owned focus before the push
+    /// may reclaim its last card.
     var detailReturnFocusRequest: Int = 0
     /// Whether the top menu currently holds focus. A late content load must
     /// not steal focus while the user is up in the menu.
@@ -129,6 +130,10 @@ struct TVSkylineSectionFeed: View {
             seedMarqueeFromFirstItem()
             if let pending = pendingFocusRequest { requestEntryFocus(pending) }
         }
+        // After the hand-off above, so a row that inherits the return claims it.
+        .onChange(of: detailReturnFocusRequest, initial: true) { _, request in
+            restorationOwner.detailReturnRequest = request
+        }
         .onChange(of: sections.map(\.items)) { _, _ in refreshMarqueeSource() }
         .onChange(of: sections.map(\.collections)) { _, _ in refreshMarqueeSource() }
         // A refresh can change only a row's library; the marquee warms in it.
@@ -210,7 +215,6 @@ struct TVSkylineSectionFeed: View {
             sections: sections,
             index: index,
             contentFocusToken: contentFocusToken,
-            detailReturnFocusRequest: detailReturnFocusRequest,
             isTopMenuFocused: isTopMenuFocused,
             locale: locale,
             displayScale: displayScale
@@ -243,7 +247,6 @@ struct TVSkylineSectionFeed: View {
             prefersDefaultFocusOnFirstItem: isFirstRow,
             defaultFocusPriority: inputs.isMenuAbove ? .userInitiated : .automatic,
             focusRequest: inputs.focusRequest,
-            detailReturnFocusRequest: inputs.detailReturnFocusRequest,
             // This is the sole directional interception: Up from the first
             // content row crosses the intentional page-to-tab-bar boundary.
             // Every other vertical move remains native.
@@ -515,7 +518,6 @@ struct TVSkylineRowInputs: Equatable {
     let index: Int
     /// The entry claim; zero below the first row.
     let focusRequest: Int
-    let detailReturnFocusRequest: Int
     /// The top menu holds focus and Down from it lands on this row.
     let isMenuAbove: Bool
     let locale: Locale
@@ -527,7 +529,6 @@ struct TVSkylineRowInputs: Equatable {
         sections: [ResolvedSection],
         index: Int,
         contentFocusToken: Int,
-        detailReturnFocusRequest: Int,
         isTopMenuFocused: Bool,
         locale: Locale,
         displayScale: CGFloat
@@ -535,7 +536,6 @@ struct TVSkylineRowInputs: Equatable {
         self.sections = sections
         self.index = index
         focusRequest = index == 0 ? contentFocusToken : 0
-        self.detailReturnFocusRequest = detailReturnFocusRequest
         isMenuAbove = index == 0 && isTopMenuFocused
         self.locale = locale
         self.displayScale = displayScale

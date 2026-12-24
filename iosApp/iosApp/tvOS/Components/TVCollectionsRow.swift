@@ -15,9 +15,6 @@ struct TVCollectionsRow: View {
     var defaultFocusPriority: DefaultFocusEvaluationPriority = .userInitiated
     /// Monotonic hand-down token: each new value claims the first card.
     var focusRequest: Int = 0
-    /// Monotonic token emitted when a pushed page pops. The row that still
-    /// owns restoration reclaims the card it last focused.
-    var detailReturnFocusRequest: Int = 0
     var onMoveUp: (() -> Void)? = nil
     /// Reports the card that took focus; focus leaving the row is not
     /// reported, so the marquee keeps the last preview.
@@ -138,10 +135,9 @@ struct TVCollectionsRow: View {
         )
         .onAppear { applyFocusRequest(focusRequest, proxy: proxy) }
         .onChange(of: focusRequest) { _, request in applyFocusRequest(request, proxy: proxy) }
-        .onAppear { restoreFocusAfterDetailReturn(detailReturnFocusRequest, proxy: proxy) }
-        .onChange(of: detailReturnFocusRequest) { _, request in
+        .modifier(TVDetailReturnObserver(row: focusRestorationOwner) { request in
             restoreFocusAfterDetailReturn(request, proxy: proxy)
-        }
+        })
     }
 
     // MARK: - Artwork

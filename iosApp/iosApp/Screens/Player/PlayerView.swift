@@ -1148,19 +1148,24 @@ private final class PlayerViewModelBox: ObservableObject {
     }
 }
 
-/// Subtitle overlay. It reads the playback clock, so clock ticks re-render
-/// this layer rather than the player shell.
+/// Subtitle overlay. While a track is on it reads the playback clock, so
+/// clock ticks re-render this layer rather than the player shell.
 private struct PlayerSubtitleLayer: View {
     let viewModel: PlayerViewModel
     var bottomObstruction: CGFloat = 0
 
     var body: some View {
+        let primaryUsesMovieTimeline = viewModel.subtitleUsesMovieTimeline(viewModel.selectedSubtitleId)
+        // The engine can still show a sidecar that is no longer selected.
+        let showsSubtitles = viewModel.selectedSubtitleId != nil
+            || viewModel.selectedSecondarySubtitleId != nil
+            || primaryUsesMovieTimeline
         AetherSubtitleOverlay(
             engine: viewModel.aetherEngine,
             assSubtitles: viewModel.assSubtitles,
             cueHold: viewModel.subtitleCueHold,
-            sourceTime: viewModel.currentTime,
-            primaryUsesMovieTimeline: viewModel.subtitleUsesMovieTimeline(viewModel.selectedSubtitleId),
+            sourceTime: showsSubtitles ? viewModel.currentTime : 0,
+            primaryUsesMovieTimeline: primaryUsesMovieTimeline,
             secondaryUsesMovieTimeline: viewModel.subtitleUsesMovieTimeline(viewModel.selectedSecondarySubtitleId, slot: .secondary),
             livePrimaryCues: viewModel.selectedSubtitleId.map(SubtitleTrackIdSpace.isAILive) == true
                 ? viewModel.livePrimarySubtitleCues

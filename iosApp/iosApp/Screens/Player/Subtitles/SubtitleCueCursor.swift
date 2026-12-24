@@ -38,6 +38,9 @@ final class SubtitleCueCursor<Cue: SubtitleCueTiming> {
     private var clock: Double?
     /// `activeIndices` as cues, rebuilt only when that set changes.
     private var shown: [Cue] = []
+    /// New each time the cues showing may differ from the last lookup, also
+    /// when they compare equal: `SubtitleCue`'s `==` leaves out its text.
+    private(set) var revision = 0
 
     func reset(_ cues: [Cue]) {
         self.cues = cues
@@ -56,6 +59,7 @@ final class SubtitleCueCursor<Cue: SubtitleCueTiming> {
         next = 0
         activeIndices = []
         shown = []
+        revision += 1
     }
 
     func active(at time: Double) -> [Cue] {
@@ -68,6 +72,7 @@ final class SubtitleCueCursor<Cue: SubtitleCueTiming> {
         clock = time
         if changed {
             shown = activeIndices.map { cues[$0] }
+            revision += 1
         }
         return shown
     }

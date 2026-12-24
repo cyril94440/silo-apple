@@ -19,6 +19,29 @@ final class SubtitleCueCursorTests: XCTestCase {
         return cursor
     }
 
+    /// The overlay lays its cues out again only when the revision moves.
+    func testRevisionMovesOnlyWhenTheCuesShowingMayDiffer() {
+        let cues = [Cue(id: 0, startTime: 1, endTime: 2), Cue(id: 1, startTime: 3, endTime: 4)]
+        let cursor = cursor(cues)
+        _ = cursor.active(at: 1)
+        let started = cursor.revision
+        _ = cursor.active(at: 1.4)
+        _ = cursor.active(at: 1.9)
+        XCTAssertEqual(cursor.revision, started, "one cue stays up")
+        _ = cursor.active(at: 2)
+        let ended = cursor.revision
+        XCTAssertNotEqual(ended, started, "it ended")
+        _ = cursor.active(at: 2.5)
+        XCTAssertEqual(cursor.revision, ended, "still nothing showing")
+        _ = cursor.active(at: 3)
+        let next = cursor.revision
+        XCTAssertNotEqual(next, ended, "the next one started")
+        // Published again: its text can differ although the cues compare equal.
+        cursor.reset(cues)
+        _ = cursor.active(at: 3)
+        XCTAssertNotEqual(cursor.revision, next)
+    }
+
     func testForwardPlaybackShowsAndHidesCuesAtTheirBoundaries() {
         let cues = [Cue(id: 0, startTime: 1, endTime: 2), Cue(id: 1, startTime: 3, endTime: 4)]
         let cursor = cursor(cues)

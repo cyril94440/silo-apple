@@ -61,9 +61,6 @@ struct AetherSubtitleOverlay: View {
             let textRect = engine.videoGravity == .resizeAspectFill
                 ? CGRect(origin: .zero, size: geometry.size)
                 : videoRect
-            // Built once per evaluation: it sanitizes the appearance and
-            // parses its colors, and every cue below needs it.
-            let style = AetherSubtitleRenderStyle(appearance: appearance)
             // The part of the obstruction that reaches up into the text
             // area, measured from its bottom edge, plus a little air. Only
             // text with no authored position is lifted, and it sits there.
@@ -79,20 +76,43 @@ struct AetherSubtitleOverlay: View {
                         brightnessPercent: brightnessPercent
                     )
                 }
-                ZStack {
-                    if !assSubtitles.handlesCurrentTrack {
-                        cueLayer(activeCues(primaryCursor, of: primary, usesMovieTimeline: primaryUsesMovieTimeline),
-                                 stack: primaryStack, style: style, videoRect: videoRect, textRect: textRect, secondary: false,
-                                 bottomClearance: clearance)
+                // Looked up on every clock tick, which advances the cursors.
+                let showsPrimary = !assSubtitles.handlesCurrentTrack
+                let primaryShown = showsPrimary
+                    ? activeCues(primaryCursor, of: primary, usesMovieTimeline: primaryUsesMovieTimeline)
+                    : []
+                let secondaryShown = activeCues(secondaryCursor, of: secondary, usesMovieTimeline: secondaryUsesMovieTimeline)
+                let livePrimaryShown = activeLiveCues(livePrimaryCursor, in: livePrimaryCues)
+                let liveSecondaryShown = activeLiveCues(liveSecondaryCursor, in: liveSecondaryCues)
+                SubtitleCueLayers(
+                    // Read after the lookups, which can change them.
+                    cueRevisions: [
+                        primaryCursor.revision, secondaryCursor.revision,
+                        livePrimaryCursor.revision, liveSecondaryCursor.revision,
+                    ],
+                    showsPrimary: showsPrimary,
+                    appearance: appearance,
+                    videoRect: videoRect,
+                    textRect: textRect,
+                    bottomClearance: clearance
+                ) {
+                    // Sanitizes the appearance and parses its colors once for
+                    // every cue below.
+                    let style = AetherSubtitleRenderStyle(appearance: appearance)
+                    ZStack {
+                        if showsPrimary {
+                            cueLayer(primaryShown, stack: primaryStack, style: style, videoRect: videoRect,
+                                     textRect: textRect, secondary: false, bottomClearance: clearance)
+                        }
+                        cueLayer(secondaryShown, stack: secondaryStack, style: style, videoRect: videoRect,
+                                 textRect: textRect, secondary: true, bottomClearance: clearance)
+                        liveCueLayer(livePrimaryShown, style: style, videoRect: textRect, secondary: false,
+                                     bottomClearance: clearance)
+                        liveCueLayer(liveSecondaryShown, style: style, videoRect: textRect, secondary: true,
+                                     bottomClearance: clearance)
                     }
-                    cueLayer(activeCues(secondaryCursor, of: secondary, usesMovieTimeline: secondaryUsesMovieTimeline),
-                             stack: secondaryStack, style: style, videoRect: videoRect, textRect: textRect, secondary: true,
-                             bottomClearance: clearance)
-                    liveCueLayer(activeLiveCues(livePrimaryCursor, in: livePrimaryCues),
-                                 style: style, videoRect: textRect, secondary: false, bottomClearance: clearance)
-                    liveCueLayer(activeLiveCues(liveSecondaryCursor, in: liveSecondaryCues),
-                                 style: style, videoRect: textRect, secondary: true, bottomClearance: clearance)
                 }
+                .equatable()
                 .subtitleBrightnessDimming(brightnessPercent)
             }
         }
@@ -202,7 +222,7 @@ struct AetherSubtitleOverlay: View {
         secondary: Bool,
         bottomClearance: CGFloat
     ) -> some View {
-        // Runs on every evaluation, even with nothing showing, so the stack
+        // Runs each time the cues showing change, also to none, so the stack
         // always knows which captions are still on screen.
         let stacked = stack.bottomUp(cues.filter(SubtitleCueStack.stacks))
         ForEach(cues.filter { !SubtitleCueStack.stacks($0) }) { cue in
@@ -628,4 +648,30 @@ extension View {
             self
         }
     }
+}
+
+/// The cues on screen, laid out again only when one of these values changes.
+/// The overlay itself runs on every clock tick, about ten times a second,
+/// while a line stays up for seconds.
+private struct SubtitleCueLayers<Content: View>: View, Equatable {
+    /// Each cursor's ``SubtitleCueCursor/revision``.
+    let cueRevisions: [Int]
+    let showsPrimary: Bool
+    let appearance: SubtitleAppearance
+    let videoRect: CGRect
+    let textRect: CGRect
+    let bottomClearance: CGFloat
+    /// Reads nothing that isn't covered above.
+    @ViewBuilder let content: () -> Content
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.cueRevisions == rhs.cueRevisions
+            && lhs.showsPrimary == rhs.showsPrimary
+            && lhs.appearance == rhs.appearance
+            && lhs.videoRect == rhs.videoRect
+            && lhs.textRect == rhs.textRect
+            && lhs.bottomClearance == rhs.bottomClearance
+    }
+
+    var body: some View { content() }
 }

@@ -1256,6 +1256,11 @@ struct ContentView: View {
         await AccountSessions.removeServersWithoutAccounts()
         let local = await RestoredSessionAuthResolver.resolveLocal()
         #endif
+        if local.state == .authenticated {
+            // Home reads its saved rows as it is built, under the splash.
+            ResponseCache.shared.seedFromSnapshots()
+            await ResponseCache.shared.decodeSnapshot(for: CacheKey.homeSections)
+        }
         guard !Task.isCancelled, router.authState == .loading else { return }
         commitInitialState(local.state)
 

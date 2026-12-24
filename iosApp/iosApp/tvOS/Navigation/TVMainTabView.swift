@@ -1310,6 +1310,9 @@ struct TVMainTabView: View {
     }
 
     private func prefetchLibrarySectionsIfNeeded(_ library: Library) {
+        // Off the main thread now, so opening the page doesn't decode its
+        // saved rows during the transition.
+        Task { await ResponseCache.shared.decodeSnapshot(for: CacheKey.librarySections(library.id)) }
         if TVLibraryTabType.series.matches(library) {
             // This joins the same single-flight section request as the panel
             // preview, then primes one Series hero. Repeated focus visits are
@@ -1317,7 +1320,7 @@ struct TVMainTabView: View {
             StartupContentPrefetcher.prefetchTVSeriesLanding(libraryId: library.id)
             return
         }
-        // Runs as focus moves down the rail, so don't decode the saved page here.
+        // `hasValue`, not `get`, which would decode the saved rows right here.
         guard !ResponseCache.shared.hasValue(for: CacheKey.librarySections(library.id)) else { return }
         StartupContentPrefetcher.prefetchLibrarySections(libraryId: library.id)
     }

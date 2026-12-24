@@ -92,6 +92,10 @@ enum ResponseSnapshotStore {
         return try? JSONDecoder().decode(type, from: data)
     }
 
+    /// `decode(_:from:)`, off the caller's actor.
+    static func decodeInBackground(_ key: String, from data: Data) async -> Any? {
+        decode(key, from: data)
+    }
 
     static var defaultRoot: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]

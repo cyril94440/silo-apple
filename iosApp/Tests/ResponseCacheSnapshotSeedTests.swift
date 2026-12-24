@@ -43,6 +43,27 @@ final class ResponseCacheSnapshotSeedTests: XCTestCase {
         cache.get(gridKey, as: CatalogResponse.self)?.total
     }
 
+    func testDecodingAheadPutsTheSavedResponseInMemory() async {
+        let cache = relaunched(in: makeRoot(), as: ActiveScope(adult))
+        await cache.decodeSnapshot(for: gridKey)
+        // Suspension blocks unread snapshots only, so this read is from memory.
+        cache.snapshotsSuspended = true
+        XCTAssertEqual(gridTotal(cache), 1)
+    }
+
+    func testDecodingAheadKeepsReplacementsAndInvalidations() async {
+        let root = makeRoot()
+        let replaced = relaunched(in: root, as: ActiveScope(adult))
+        replaced.set(page(total: 2), for: gridKey)
+        await replaced.decodeSnapshot(for: gridKey)
+        XCTAssertEqual(gridTotal(replaced), 2)
+
+        let removed = relaunched(in: root, as: ActiveScope(adult))
+        removed.remove(gridKey)
+        await removed.decodeSnapshot(for: gridKey)
+        XCTAssertNil(gridTotal(removed))
+    }
+
     func testSavedResponsesAreReadableAfterSeeding() {
         let cache = relaunched(in: makeRoot(), as: ActiveScope(adult))
         XCTAssertEqual(gridTotal(cache), 1)

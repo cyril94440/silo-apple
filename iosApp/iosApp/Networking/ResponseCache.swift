@@ -243,6 +243,18 @@ final class ResponseCache {
             .filter { entries[$0.key] == nil }
     }
 
+    /// Decodes `key`'s saved response off the main thread, so the screen about
+    /// to be built finds it in memory. Whatever replaced or invalidated the key
+    /// meanwhile wins.
+    func decodeSnapshot(for key: String) async {
+        guard let saved = pendingSnapshots[key], pendingScope == snapshotScope else { return }
+        guard let value = await ResponseSnapshotStore.decodeInBackground(key, from: saved),
+              pendingSnapshots[key] != nil,
+              pendingScope == snapshotScope else { return }
+        pendingSnapshots[key] = nil
+        entries[key] = value
+    }
+
     /// The value in memory, or else the key's saved response if it is still
     /// waiting to be read and its owner is still the active one.
     private func value(for key: String) -> Any? {

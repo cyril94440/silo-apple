@@ -36,6 +36,20 @@ final class DetailPlaybackSelectionTests: XCTestCase {
         """.utf8))
     }())
 
+    /// Moving to another episode starts it on Auto, as the page did when it
+    /// cleared each pick itself.
+    func testClearingPicksGoesBackToAuto() {
+        var selection = DetailPlaybackSelection()
+        selection.selectVersion(32, in: source, quality: "auto")
+        selection.audioTrackIndex = 1
+        selection.subtitleTrackIndex = 0
+        selection.subtitleWasManuallySelected = true
+        selection.clearPicks()
+        XCTAssertEqual(selection, DetailPlaybackSelection())
+        XCTAssertEqual(selection.with { $0.audioTrackIndex = 1 }.audioTrackIndex, 1)
+        XCTAssertNil(selection.audioTrackIndex, "a copy leaves the original alone")
+    }
+
     func testAnEditionPickThatChangesTheFileDropsTheAudioPick() {
         var selection = DetailPlaybackSelection()
         selection.selectEdition("director_cut", in: source, quality: "auto")

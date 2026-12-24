@@ -76,8 +76,9 @@ struct TVItemDetailView: View {
     /// lands after one keeps it.
     @State private var nextUpSubtitlePickCount = 0
     @State private var nextUpPlaybackDetail: ItemDetail?
-    /// The next-up episode's catalog item. The hero reads its ratings when
-    /// the playback details for that episode could not be loaded.
+    /// The next-up episode's catalog item. The page reads its ratings and
+    /// crew before the playback details load, or when they can't. Nil while
+    /// cached playback details already show the same ones.
     @State private var nextUpCatalogDetail: ItemDetail?
     /// Series owns one in-place episode selection. `nil` means the series
     /// overview and its suggested next episode are active.
@@ -124,7 +125,9 @@ struct TVItemDetailView: View {
             // A resolved series entry shows the loading view until its task
             // seeds the season. Otherwise cached detail paints at once while
             // `.task` refreshes it.
-            if !hasStartedDetailLoad, navigationContext?.seriesContentId == contentId {
+            // The flag is read last so that only such an entry depends on it:
+            // any other page would redraw as its load starts.
+            if navigationContext?.seriesContentId == contentId, !hasStartedDetailLoad {
                 TVItemDetailLoadingView(seed: seed, isSeriesRoute: true)
             } else if let detail = viewModel.detail {
                 content(for: detail)
@@ -204,8 +207,8 @@ struct TVItemDetailView: View {
                 // An edition is picked per visit. The cached model keeps it
                 // across a trip to the player, but a new visit opens on the
                 // last-played cut again.
-                viewModel.selection.editionId = nil
-                viewModel.nextUpSelection.editionId = nil
+                viewModel.selection = viewModel.selection.with { $0.editionId = nil }
+                viewModel.nextUpSelection = viewModel.nextUpSelection.with { $0.editionId = nil }
             }
             if let seasonNumber = entryContext?.seasonNumber {
                 viewModel.prepareInitialSeriesSeason(
@@ -619,7 +622,9 @@ struct TVItemDetailView: View {
     }
 
     private func seedSubtitleOverrideIfNeeded() {
-        viewModel.selection.seedSubtitleIfNeeded(in: viewModel.detail, quality: detailQuality)
+        viewModel.selection = viewModel.selection.with {
+            $0.seedSubtitleIfNeeded(in: viewModel.detail, quality: detailQuality)
+        }
     }
 
     /// Whether the selected season is one the library has no files for.
@@ -663,11 +668,7 @@ struct TVItemDetailView: View {
         guard let nextUp = seriesNextUpEpisode(for: detail) else {
             nextUpPlaybackDetail = nil
             nextUpCatalogDetail = nil
-            viewModel.nextUpSelection.versionFileId = nil
-            viewModel.nextUpSelection.editionId = nil
-            viewModel.nextUpSelection.audioTrackIndex = nil
-            viewModel.nextUpSelection.subtitleTrackIndex = nil
-            viewModel.nextUpSelection.subtitleWasManuallySelected = false
+            viewModel.nextUpSelection = viewModel.nextUpSelection.with { $0.clearPicks() }
             didClearNextUpSubtitleOverride = false
             return
         }
@@ -678,21 +679,13 @@ struct TVItemDetailView: View {
         let usableCached = cached?.versions?.isEmpty == false ? cached : nil
         nextUpPlaybackDetail = usableCached
         nextUpCatalogDetail = nil
-        viewModel.nextUpSelection.versionFileId = nil
-        viewModel.nextUpSelection.editionId = nil
-        viewModel.nextUpSelection.audioTrackIndex = nil
-        viewModel.nextUpSelection.subtitleTrackIndex = nil
-        viewModel.nextUpSelection.subtitleWasManuallySelected = false
-        didClearNextUpSubtitleOverride = false
-        if let usableCached {
-            viewModel.nextUpSelection.subtitleTrackIndex = DetailPlaybackFormatting.launchPreferredSubtitleIndex(
-                version: effectiveVersion(for: usableCached, versionFileId: nil),
-                signature: usableCached.effectiveSubtitleTrackSignature,
-                mode: usableCached.effectiveSubtitleMode,
-                showForced: usableCached.showsForcedSubtitles,
-                usesDeviceSettings: PlayerSettings.shared.subtitleMatchesSystemAppearance
-            )
+        viewModel.nextUpSelection = viewModel.nextUpSelection.with {
+            $0.clearPicks()
+            if let usableCached {
+                $0.subtitleTrackIndex = $0.launchSubtitleIndex(in: usableCached, quality: detailQuality)
+            }
         }
+        didClearNextUpSubtitleOverride = false
         let subtitlePickCountAtLoad = nextUpSubtitlePickCount
 
         do {
@@ -708,7 +701,13 @@ struct TVItemDetailView: View {
             )
             let item = try await MetadataRequestPool.shared.itemDetail(contentId: nextUp.contentId, libraryId: libraryId)
             guard !Task.isCancelled else { return }
-            nextUpCatalogDetail = item
+            // Usually the cached details already show the same ratings and crew,
+            // and publishing the item would redraw the page for nothing.
+            if usableCached == nil
+                || usableCached?.displayRatings != item.displayRatings
+                || usableCached?.crew != item.crew {
+                nextUpCatalogDetail = item
+            }
             let watch = await watchDetail
             let enriched = applyingPlaybackMetadata(watch, to: item, contentId: nextUp.contentId)
             guard !Task.isCancelled else { return }
@@ -740,14 +739,10 @@ struct TVItemDetailView: View {
                         ) != nil
                     }
                 if !keepsPick {
-                    viewModel.nextUpSelection.subtitleWasManuallySelected = false
-                    viewModel.nextUpSelection.subtitleTrackIndex = DetailPlaybackFormatting.launchPreferredSubtitleIndex(
-                        version: effectiveVersion(for: resolved, versionFileId: viewModel.nextUpSelection.versionFileId),
-                        signature: resolved.effectiveSubtitleTrackSignature,
-                        mode: resolved.effectiveSubtitleMode,
-                        showForced: resolved.showsForcedSubtitles,
-                        usesDeviceSettings: PlayerSettings.shared.subtitleMatchesSystemAppearance
-                    )
+                    viewModel.nextUpSelection = viewModel.nextUpSelection.with {
+                        $0.subtitleWasManuallySelected = false
+                        $0.subtitleTrackIndex = $0.launchSubtitleIndex(in: resolved, quality: detailQuality)
+                    }
                 }
             }
         } catch {

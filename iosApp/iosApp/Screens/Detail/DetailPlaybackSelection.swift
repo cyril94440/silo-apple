@@ -44,6 +44,24 @@ struct DetailPlaybackSelection: Equatable {
     /// while it shows that file.
     var subtitleFileId: Int?
 
+    /// A copy with `change` made. Assign it back whole: an observed property
+    /// written in place redraws the page even when nothing changed.
+    func with(_ change: (inout Self) -> Void) -> Self {
+        var copy = self
+        change(&copy)
+        return copy
+    }
+
+    /// Back to Auto for another episode. `subtitleFileId` only means something
+    /// beside a subtitle pick, which records its own.
+    mutating func clearPicks() {
+        versionFileId = nil
+        editionId = nil
+        audioTrackIndex = nil
+        subtitleTrackIndex = nil
+        subtitleWasManuallySelected = false
+    }
+
     // MARK: - The shown file
 
     /// The file the selectors describe: the pinned one, else Auto's pick in

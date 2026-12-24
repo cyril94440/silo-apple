@@ -116,4 +116,41 @@ final class OverlayRegistryTests: XCTestCase {
     func testResolutionHdrNamesHdr10Plus() throws {
         XCTAssertEqual(try def("resolution_hdr").getValue(OverlayData(resolution: "2160p", hdr: "HDR10+")), "4K HDR10+")
     }
+
+    /// tvOS shares one badge image between cards whose shown values match, so
+    /// a badge must not read anything `shown(by:)` leaves out.
+    func testEveryBadgeReadsOnlyTheValuesShownForIt() {
+        let full = OverlayData(
+            resolution: "2160p", hdr: "DV HDR10", audio: "Atmos", audioChannels: "7.1", videoCodec: "AV1",
+            container: "MKV", aspectRatio: "2.39", releaseType: "REMUX", edition: "Extended",
+            multiAudio: true, multiSub: true, ratingImdb: 8.5, ratingTmdb: 8.2, ratingRtCritic: 93,
+            ratingRtAudience: 95, contentRating: "PG-13", advisoryAge: 10, advisorySource: "commonsense",
+            year: 2026, runtime: 120, originalLanguage: "en", studio: "A24", network: "HBO",
+            showStatus: "Ended", imdbTop250: 12, rtCertifiedFresh: true
+        )
+        for def in OverlayRegistry.all {
+            let prefs = CardOverlayPrefs(
+                version: 2, preset: .classic, order: [],
+                items: [def.id: OverlayItemConfig(enabled: true, position: .topLeft)]
+            )
+            let shown = full.shown(by: prefs)
+            XCTAssertNotNil(def.getValue(full), def.id.rawValue)
+            XCTAssertEqual(def.getValue(shown), def.getValue(full), def.id.rawValue)
+            XCTAssertEqual(def.getIcon?(shown), def.getIcon?(full), def.id.rawValue)
+            XCTAssertEqual(def.getScore?(shown), def.getScore?(full), def.id.rawValue)
+            XCTAssertEqual(def.getValueKey?(shown), def.getValueKey?(full), def.id.rawValue)
+            XCTAssertEqual(
+                OverlayRegistry.formatLines(for: def.id, data: shown),
+                OverlayRegistry.formatLines(for: def.id, data: full), def.id.rawValue
+            )
+        }
+    }
+
+    func testValuesOfBadgesThatAreOffAreLeftOut() {
+        let defaults = OverlaySchema.buildDefaults()
+        let one = OverlayData(resolution: "1080p", audio: "AAC", ratingImdb: 6.1, year: 1999, studio: "A24")
+        let other = OverlayData(resolution: "1080p", audio: "AAC", ratingImdb: 8.4, year: 2020, runtime: 95)
+        XCTAssertNotEqual(one, other)
+        XCTAssertEqual(one.shown(by: defaults), other.shown(by: defaults))
+    }
 }

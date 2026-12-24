@@ -16,8 +16,10 @@ import SwiftUI
 final class TVCardBadges {
     static let shared = TVCardBadges()
 
-    /// Everything a badge layer is drawn from.
+    /// Everything a badge layer is drawn from, and nothing else, so cards
+    /// whose badges look the same share one image.
     struct Key: Hashable {
+        /// `OverlayData.shown(by:)` for `prefs`.
         let data: OverlayData?
         let played: Bool
         let episodesLeft: Int?
@@ -49,7 +51,8 @@ final class TVCardBadges {
         override func isEqual(_ object: Any?) -> Bool { (object as? CacheKey)?.key == key }
     }
 
-    /// About the cards of five rows at 4K. Older layers are drawn again.
+    /// About five rows at 4K if every card looked different. Older layers are
+    /// drawn again.
     private static let memoryLimit = 48 << 20
     /// More than two rows ahead is no longer where the viewer is going.
     private static let waitingLimit = 40
@@ -98,7 +101,7 @@ final class TVCardBadges {
         let posterSize = UICustomizationPreferences.shared.cardPresentation.posterSize
         prepare(items.map { item in
             Key(
-                data: store.enabled ? OverlayData.from(item) : nil,
+                data: store.enabled ? OverlayData.from(item).shown(by: store.prefs) : nil,
                 played: item.userState?.played == true,
                 episodesLeft: layout == .thumbnail ? nil : item.userState?.episodesLeft,
                 prefs: store.prefs,
@@ -144,7 +147,7 @@ struct TVCardBadgeLayer: View {
 
     var body: some View {
         let key = TVCardBadges.Key(
-            data: overlays.data,
+            data: overlays.data?.shown(by: overlays.prefs),
             played: overlays.played,
             episodesLeft: overlays.episodesLeft,
             prefs: overlays.prefs,

@@ -46,6 +46,50 @@ extension OverlayData {
         return [source, "\(advisoryAge)+"].compactMap { $0 }.joined(separator: " ")
     }
 
+    /// Only the values the badges `prefs` turns on are drawn from. Two cards
+    /// whose badges look the same then compare equal, whatever else their
+    /// items hold.
+    func shown(by prefs: CardOverlayPrefs) -> OverlayData {
+        var shown = OverlayData()
+        for (id, item) in prefs.items where item.enabled {
+            switch id {
+            case .resolution: shown.resolution = resolution
+            case .hdr: shown.hdr = hdr
+            case .resolutionHdr:
+                shown.resolution = resolution
+                shown.hdr = hdr
+            case .resolutionHdrAudio:
+                shown.resolution = resolution
+                shown.hdr = hdr
+                shown.audio = audio
+            case .audio: shown.audio = audio
+            case .audioChannels: shown.audioChannels = audioChannels
+            case .videoCodec: shown.videoCodec = videoCodec
+            case .container: shown.container = container
+            case .aspectRatio: shown.aspectRatio = aspectRatio
+            case .releaseType: shown.releaseType = releaseType
+            case .edition: shown.edition = edition
+            case .multiAudio: shown.multiAudio = multiAudio
+            case .multiSub: shown.multiSub = multiSub
+            case .ratingImdb: shown.ratingImdb = ratingImdb
+            case .ratingTmdb: shown.ratingTmdb = ratingTmdb
+            case .ratingRt: shown.ratingRtCritic = ratingRtCritic
+            case .ratingRtAudience: shown.ratingRtAudience = ratingRtAudience
+            case .contentRating: shown.contentRating = contentRating
+            case .advisoryAge: shown.advisoryAge = advisoryAge
+            case .year: shown.year = year
+            case .runtime: shown.runtime = runtime
+            case .originalLanguage: shown.originalLanguage = originalLanguage
+            case .studio: shown.studio = studio
+            case .network: shown.network = network
+            case .showStatus: shown.showStatus = showStatus
+            case .imdbTop250: shown.imdbTop250 = imdbTop250
+            case .rtCertifiedFresh: shown.rtCertifiedFresh = rtCertifiedFresh
+            }
+        }
+        return shown
+    }
+
     static func from(_ item: some OverlayDataSource) -> OverlayData {
         var data = OverlayData()
         applySummary(item.overlaySummary, into: &data)

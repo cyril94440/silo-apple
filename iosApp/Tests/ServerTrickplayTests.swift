@@ -119,6 +119,16 @@ final class ServerTrickplaySheetsTests: XCTestCase {
         XCTAssertEqual(requests(forSheet: 0).count, 1)
     }
 
+    func testAThumbnailDoesNotKeepItsSheetInMemory() async throws {
+        serveSheets()
+        let sheets = ServerTrickplaySheets(manifest(signature: "a")) { nil }
+
+        let thumbnail = await sheets.thumbnail(atSourceTime: 25)
+
+        let sheetBytesPerRow = 40 * 4
+        XCTAssertLessThan(try XCTUnwrap(thumbnail).bytesPerRow, sheetBytesPerRow, "a crop keeps its sheet's rows")
+    }
+
     #if os(tvOS)
     func testChapterShowsLateSheetWithoutASecondRequest() async throws {
         stub.route(StubURLProtocol.any) { _ in

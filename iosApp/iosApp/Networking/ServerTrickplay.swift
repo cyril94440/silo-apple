@@ -140,7 +140,19 @@ actor ServerTrickplaySheets {
             x: tile.rect.minX * scale, y: tile.rect.minY * scale,
             width: tile.rect.width * scale, height: tile.rect.height * scale
         ).integral
-        return image.cropping(to: rect)
+        return image.cropping(to: rect).map(Self.detached)
+    }
+
+    /// Copies a thumbnail into a bitmap of its own. A crop shares its sheet's,
+    /// so each one on screen would keep a whole decoded sheet in memory.
+    private static func detached(_ thumbnail: CGImage) -> CGImage {
+        guard let space = thumbnail.colorSpace, space.model == .rgb,
+              let context = CGContext(
+                  data: nil, width: thumbnail.width, height: thumbnail.height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              ) else { return thumbnail }
+        context.draw(thumbnail, in: CGRect(x: 0, y: 0, width: thumbnail.width, height: thumbnail.height))
+        return context.makeImage() ?? thumbnail
     }
 
     private func sheetImage(_ sheet: Int, waitingForDownload: Bool) async -> CGImage? {

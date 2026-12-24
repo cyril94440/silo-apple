@@ -8503,7 +8503,11 @@ class PlayerViewModel {
                     state = .unavailable
                 }
             } else {
-                read = nil
+                // Start Over ignores the saved position, but its session can
+                // still use the read made while Play had focus.
+                read = ConnectionMonitor.shared.isServerReachable
+                    ? PlaybackStartWarmup.shared.takeRead(contentId: play.contentId, libraryId: play.libraryId)
+                    : nil
                 state = .unavailable
             }
             guard let self, !self.isDisposed, !Task.isCancelled else {

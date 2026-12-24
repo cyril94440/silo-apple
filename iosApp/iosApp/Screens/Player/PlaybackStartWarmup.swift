@@ -2,8 +2,8 @@
 import Foundation
 
 /// Reads what a start needs while Play has focus, so the press doesn't wait
-/// for it: the item's watch detail (fresh progress, versions) and the
-/// player's settings.
+/// for it: the item's watch detail (fresh progress, versions), the player's
+/// settings and, before the first start, the server's playback capability.
 @MainActor
 final class PlaybackStartWarmup {
     static let shared = PlaybackStartWarmup()
@@ -26,10 +26,11 @@ final class PlaybackStartWarmup {
                 guard let self, !Task.isCancelled else { return }
                 let pending = self.renew(contentId: contentId, libraryId: libraryId)
                 async let settings = PlayerSettings.shared.refreshFromServerIfStale()
+                async let capability = try? PlaybackV3CapabilityGate.shared.requireNeutralProtocolV3()
                 // A failed read must not be handed to the press, which would
                 // otherwise make its own.
                 if (try? await pending.task.value) == nil, !Task.isCancelled { self.read = nil }
-                _ = await settings
+                _ = await (settings, capability)
                 try? await Task.sleep(for: Self.maxAge - .seconds(5))
             }
         }

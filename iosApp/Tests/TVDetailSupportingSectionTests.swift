@@ -4,13 +4,13 @@ import XCTest
 @testable import Silo
 
 @MainActor
-final class TVSeriesSupportingSectionTests: XCTestCase {
+final class TVDetailSupportingSectionTests: XCTestCase {
     func testOnlyWhatTheRailDrawsRedrawsIt() {
         let english = Locale(identifier: "en")
         func section(
             _ value: [String] = ["a"], focusRequest: Int = 0, leads: Bool = false, locale: Locale? = nil
-        ) -> TVSeriesSupportingSection<[String], Text> {
-            TVSeriesSupportingSection(
+        ) -> TVDetailSupportingSection<[String], Text> {
+            TVDetailSupportingSection(
                 value: value, focusRequest: focusRequest, leads: leads, locale: locale ?? english
             ) { Text(verbatim: "Rail") }
         }
@@ -70,7 +70,7 @@ final class TVSeriesSupportingSectionTests: XCTestCase {
             let unrelated = counter.model.unrelated
             VStack {
                 Text(verbatim: "\(unrelated)")
-                TVSeriesSupportingSection(
+                TVDetailSupportingSection(
                     value: counter.model.value, focusRequest: 0, leads: false, locale: Locale(identifier: "en")
                 ) {
                     Rail(counter: counter, onSelect: { _ = unrelated })

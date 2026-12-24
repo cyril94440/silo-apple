@@ -25,19 +25,6 @@ struct TVSeriesDetailView: View {
         var isSelectingSeason = false
     }
 
-    /// The supporting rails' current actions, held by reference so a rail
-    /// that skips a page update still calls the latest ones. Not observable:
-    /// the page writes it while its body runs.
-    private final class SupportingActions {
-        var onPersonTap: (String) -> Void = { _ in }
-        var onSelectTrailer: (TrailerRailEntry) -> Void = { _ in }
-    }
-
-    private func refreshSupportingActions() {
-        supportingActions.onPersonTap = onPersonTap
-        supportingActions.onSelectTrailer = onSelectTrailer
-    }
-
     private var primaryFocusRegion: PrimaryFocusRegion {
         get { focusRegion.value }
         nonmutating set {
@@ -170,7 +157,7 @@ struct TVSeriesDetailView: View {
     /// rest of the page are disabled meanwhile.
     @State private var isRatingEditing = false
     @State private var collectionsModel: AddToCollectionModel?
-    @State private var supportingActions = SupportingActions()
+    @State private var supportingActions = TVDetailSupportingActions()
     @ObservedObject private var profilePrefsStore = ProfilePrefsStore.shared
     @Environment(\.locale) private var locale
 
@@ -179,7 +166,7 @@ struct TVSeriesDetailView: View {
     private let supportingAnchorId = "series-supporting"
 
     var body: some View {
-        let _ = refreshSupportingActions()
+        let _ = supportingActions.update(onPersonTap: onPersonTap, onSelectTrailer: onSelectTrailer)
         TVDetailPageSurface(backdropURL: detail.backdropUrl) {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -1548,7 +1535,7 @@ struct TVSeriesDetailView: View {
         if let collections = ItemCollectionsRowContent(itemCollections) {
             let focusRequest = handoffRequest(for: .collections)
             let leads = leadsSupportingRails(.collections)
-            TVSeriesSupportingSection(value: collections, focusRequest: focusRequest, leads: leads, locale: locale) {
+            TVDetailSupportingSection(value: collections, focusRequest: focusRequest, leads: leads, locale: locale) {
                 TVItemCollectionsRow(
                     content: collections,
                     focusRequest: focusRequest,
@@ -1582,7 +1569,7 @@ struct TVSeriesDetailView: View {
         if !trailerEntries.isEmpty {
             let focusRequest = handoffRequest(for: .trailers)
             let leads = leadsSupportingRails(.trailers)
-            TVSeriesSupportingSection(
+            TVDetailSupportingSection(
                 value: trailerEntries, focusRequest: focusRequest, leads: leads, locale: locale
             ) {
                 TVTrailersRail(
@@ -1603,7 +1590,7 @@ struct TVSeriesDetailView: View {
 
     private func castSection(cast: [CastMember]) -> some View {
         let focusRequest = handoffRequest(for: .cast)
-        return TVSeriesSupportingSection(value: cast, focusRequest: focusRequest, leads: true, locale: locale) {
+        return TVDetailSupportingSection(value: cast, focusRequest: focusRequest, leads: true, locale: locale) {
             VStack(alignment: .leading, spacing: TVDetailLayout.sectionHeaderSpacing) {
                 TVSectionHeader(title: AppLanguage.string(.detailCast, locale: locale))
                 TVDetailCastRail(
@@ -1634,31 +1621,6 @@ struct TVSeriesDetailView: View {
     }
 }
 
-/// A rail below the episodes. Each episode focus move rebuilds the page
-/// several times, and none of those updates change these rails, so they are
-/// compared by the values they draw and skipped. Read page state before the
-/// content closure and pass it in here; actions go through
-/// `SupportingActions`.
-///
-/// Use it with `.equatable()`, and only for a rail that draws something: the
-/// page's stack would space around an empty one.
-struct TVSeriesSupportingSection<Value: Equatable, Content: View>: View, Equatable {
-    /// What the rail shows.
-    let value: Value
-    let focusRequest: Int
-    /// Whether the rail leads the supporting sections.
-    let leads: Bool
-    let locale: Locale
-    @ViewBuilder let content: () -> Content
-
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.focusRequest == rhs.focusRequest && lhs.leads == rhs.leads
-            && lhs.locale == rhs.locale && lhs.value == rhs.value
-    }
-
-    var body: some View { content() }
-}
-
 /// Hands `isSelectingSeason` to the episode rail, so a season-row focus
 /// change re-evaluates the rail and not the whole series page.
 private struct SeasonSelectionReader<Content: View>: View {
@@ -1674,7 +1636,7 @@ private struct SeasonSelectionReader<Content: View>: View {
 /// rather than on the page, so moving through them re-evaluates only this
 /// row: a whole-page rebuild on each move dropped frames on older Apple TVs.
 private struct TVSeriesSeasonRow: View {
-    struct Tab: Identifiable {
+    struct Tab: Identifiable, Equatable {
         let id: String
         let title: String
         let isWatched: Bool
@@ -1717,48 +1679,46 @@ private struct TVSeriesSeasonRow: View {
     @State private var presentedFocusedId: String?
     @State private var focusAppearanceTask: Task<Void, Never>?
     @State private var hasPositioned = false
+    @State private var actions = Actions()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
 
+    /// The page's current actions, held by reference so tabs that skip a page
+    /// update still call the latest ones.
+    private final class Actions {
+        var onSelect: (String) -> Void = { _ in }
+        var onToggleWatched: (String) -> Void = { _ in }
+        var onMoveDownPastEmptyEpisodes: () -> Void = {}
+    }
+
+    /// Everything the tabs draw. They reach the page through `actions`.
+    private struct TabsContext: Equatable {
+        let tabs: [Tab]
+        let selectedId: String
+        let presentedFocusedId: String?
+        let handsDownToSupporting: Bool
+    }
+
+    private func refreshActions() {
+        actions.onSelect = onSelect
+        actions.onToggleWatched = onToggleWatched
+        actions.onMoveDownPastEmptyEpisodes = onMoveDownPastEmptyEpisodes
+    }
+
     var body: some View {
+        let _ = refreshActions()
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(tabs) { tab in
-                        Group {
-                            if let kind = tab.gapKind {
-                                TVSeasonGapTab(
-                                    kind: kind,
-                                    title: tab.title,
-                                    date: tab.date,
-                                    isSelected: selectedId == tab.id,
-                                    rendersFocusedAppearance: presentedFocusedId == tab.id,
-                                    action: { select(tab, proxy: proxy) }
-                                )
-                                .accessibilityLabel(tab.accessibilityLabel ?? tab.title)
-                            } else {
-                                TVSeriesModeTab(
-                                    title: tab.title,
-                                    isSelected: selectedId == tab.id,
-                                    rendersFocusedAppearance: presentedFocusedId == tab.id,
-                                    action: { select(tab, proxy: proxy) }
-                                )
-                            }
-                        }
-                        .id(tab.id)
-                        .focused($focusedId, equals: tab.id)
-                        .tvCardMenu { watchedMenu(for: tab) }
-                        // The episode row is entered natively and lands on its
-                        // anchored card. Only a row with nothing focusable
-                        // (still loading, or empty) needs Down handed on to
-                        // the supporting rails below the locked viewport.
-                        .onMoveCommand { direction in
-                            guard direction == .down, handsDownToSupporting else { return }
-                            onMoveDownPastEmptyEpisodes()
-                        }
-                    }
+                // The page updates several times per episode focus move.
+                TVDetailSupportingSection(value: TabsContext(
+                    tabs: tabs,
+                    selectedId: selectedId,
+                    presentedFocusedId: presentedFocusedId,
+                    handsDownToSupporting: handsDownToSupporting
+                ), locale: locale) {
+                    tabStrip(proxy: proxy)
                 }
-                .padding(.vertical, 4)
+                .equatable()
             }
             .scrollClipDisabled()
             .focusScope(focusNamespace)
@@ -1820,6 +1780,45 @@ private struct TVSeriesSeasonRow: View {
         }
     }
 
+    private func tabStrip(proxy: ScrollViewProxy) -> some View {
+        HStack(spacing: 12) {
+            ForEach(tabs) { tab in
+                Group {
+                    if let kind = tab.gapKind {
+                        TVSeasonGapTab(
+                            kind: kind,
+                            title: tab.title,
+                            date: tab.date,
+                            isSelected: selectedId == tab.id,
+                            rendersFocusedAppearance: presentedFocusedId == tab.id,
+                            action: { select(tab, proxy: proxy) }
+                        )
+                        .accessibilityLabel(tab.accessibilityLabel ?? tab.title)
+                    } else {
+                        TVSeriesModeTab(
+                            title: tab.title,
+                            isSelected: selectedId == tab.id,
+                            rendersFocusedAppearance: presentedFocusedId == tab.id,
+                            action: { select(tab, proxy: proxy) }
+                        )
+                    }
+                }
+                .id(tab.id)
+                .focused($focusedId, equals: tab.id)
+                .tvCardMenu { watchedMenu(for: tab) }
+                // The episode row is entered natively and lands on its
+                // anchored card. Only a row with nothing focusable
+                // (still loading, or empty) needs Down handed on to
+                // the supporting rails below the locked viewport.
+                .onMoveCommand { direction in
+                    guard direction == .down, handsDownToSupporting else { return }
+                    actions.onMoveDownPastEmptyEpisodes()
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
     /// Where focus lands when it comes back to the row: the tab it left,
     /// while that tab is still there, else the selected season.
     private var returnFocusId: String {
@@ -1828,7 +1827,7 @@ private struct TVSeriesSeasonRow: View {
     }
 
     private func select(_ tab: Tab, proxy: ScrollViewProxy) {
-        onSelect(tab.id)
+        actions.onSelect(tab.id)
         if let target = tab.focusAfterSelect {
             // The tab goes away with this selection; once the row has its
             // new tabs, bring the target into view and hand it focus.
@@ -1849,7 +1848,7 @@ private struct TVSeriesSeasonRow: View {
             ),
             systemImage: tab.isWatched ? "checkmark.circle.fill" : "checkmark.circle"
         ) {
-            onToggleWatched(tab.id)
+            actions.onToggleWatched(tab.id)
         }]
     }
 

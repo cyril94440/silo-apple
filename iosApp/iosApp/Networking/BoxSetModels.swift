@@ -66,7 +66,7 @@ struct CatalogBoxSet: Codable, Hashable, Identifiable {
 
 /// `GET /api/v2/catalog/box-sets/{id}`: the box set with its movies the viewer
 /// can see in that library, in collection (release) order.
-struct CatalogBoxSetDetail: Decodable {
+struct CatalogBoxSetDetail: Decodable, Equatable {
     let boxSet: CatalogBoxSet
     let items: [BrowseItem]
 

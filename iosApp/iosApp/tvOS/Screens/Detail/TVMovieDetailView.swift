@@ -62,10 +62,12 @@ struct TVMovieDetailView: View {
     /// disabled meanwhile so remote presses have nowhere else to go.
     @State private var isRatingEditing = false
     @State private var collectionsModel: AddToCollectionModel?
+    @State private var supportingActions = TVDetailSupportingActions()
     @ObservedObject private var profilePrefsStore = ProfilePrefsStore.shared
     @Environment(\.locale) private var locale
 
     var body: some View {
+        let _ = supportingActions.update(onPersonTap: onPersonTap, onSelectTrailer: onSelectTrailer)
         TVDetailPageSurface(backdropURL: detail.backdropUrl) {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -118,18 +120,24 @@ struct TVMovieDetailView: View {
                         TVDetailSecondarySections(hasCast: detail.cast?.isEmpty == false) {
                             trailersSection
                             if let boxSet {
-                                TVBoxSetRow(
-                                    boxSet: boxSet,
-                                    currentContentId: detail.contentId,
-                                    onFocusChange: centerOnFocus(ScrollSection.boxSet)
-                                )
+                                TVDetailSupportingSection(value: boxSet, locale: locale) {
+                                    TVBoxSetRow(
+                                        boxSet: boxSet,
+                                        currentContentId: detail.contentId,
+                                        onFocusChange: centerOnFocus(ScrollSection.boxSet)
+                                    )
+                                }
+                                .equatable()
                                 .tvDetailScrollAnchor(pageScroller, id: ScrollSection.boxSet)
                             }
                             if let collections = ItemCollectionsRowContent(itemCollections) {
-                                TVItemCollectionsRow(
-                                    content: collections,
-                                    onFocusChange: centerOnFocus(ScrollSection.collections)
-                                )
+                                TVDetailSupportingSection(value: collections, locale: locale) {
+                                    TVItemCollectionsRow(
+                                        content: collections,
+                                        onFocusChange: centerOnFocus(ScrollSection.collections)
+                                    )
+                                }
+                                .equatable()
                                 .tvDetailScrollAnchor(pageScroller, id: ScrollSection.collections)
                             }
                             similarSection
@@ -352,30 +360,36 @@ struct TVMovieDetailView: View {
 
     // MARK: - Trailers & More
 
+    @ViewBuilder
     private var trailersSection: some View {
-        // Header lives inside the rail so it disappears with the cards when
-        // the item has neither remote videos nor local extras.
-        TVTrailersRail(
-            entries: trailerEntries,
-            onSelect: onSelectTrailer,
-            focusScale: 1.0,
-            onFocusChange: centerOnFocus(ScrollSection.trailers)
-        )
-        .tvDetailScrollAnchor(pageScroller, id: ScrollSection.trailers)
+        if !trailerEntries.isEmpty {
+            TVDetailSupportingSection(value: trailerEntries, locale: locale) {
+                TVTrailersRail(
+                    entries: trailerEntries,
+                    onSelect: { [supportingActions] in supportingActions.onSelectTrailer($0) },
+                    focusScale: 1.0,
+                    onFocusChange: centerOnFocus(ScrollSection.trailers)
+                )
+            }
+            .equatable()
+            .tvDetailScrollAnchor(pageScroller, id: ScrollSection.trailers)
+        }
     }
 
     // MARK: - Cast
 
-    @ViewBuilder
     private func castSection(cast: [CastMember]) -> some View {
-        VStack(alignment: .leading, spacing: TVDetailLayout.sectionHeaderSpacing) {
-            TVSectionHeader(title: AppLanguage.string(.detailCast, locale: locale))
-            TVDetailCastRail(
-                cast: cast,
-                onTap: onPersonTap,
-                onFocusChange: centerOnFocus(ScrollSection.cast)
-            )
+        TVDetailSupportingSection(value: cast, locale: locale) {
+            VStack(alignment: .leading, spacing: TVDetailLayout.sectionHeaderSpacing) {
+                TVSectionHeader(title: AppLanguage.string(.detailCast, locale: locale))
+                TVDetailCastRail(
+                    cast: cast,
+                    onTap: { [supportingActions] in supportingActions.onPersonTap($0) },
+                    onFocusChange: centerOnFocus(ScrollSection.cast)
+                )
+            }
         }
+        .equatable()
         .tvDetailScrollAnchor(pageScroller, id: ScrollSection.cast)
     }
 

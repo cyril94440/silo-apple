@@ -18,10 +18,19 @@ struct TVBoxSetRow: View {
     @Environment(AppRouter.self) private var router
     @FocusState private var focusedItemId: String?
     @State private var rowWidth: CGFloat = 0
+    /// State, because the cards' actions use only the router and what `Film`
+    /// holds.
+    @State private var cardInputs = TVFocusInputs()
 
     private let cardWidth: CGFloat = 220
     private let cardSpacing: CGFloat = 44
     private let railVerticalPadding: CGFloat = 12
+
+    private struct Film: Equatable {
+        let movie: BrowseItem
+        let isCurrent: Bool
+        let libraryId: Int?
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: TVDetailLayout.sectionHeaderSpacing) {
@@ -41,24 +50,31 @@ struct TVBoxSetRow: View {
         return HStack(alignment: .top, spacing: cardSpacing) {
             ForEach(films) { movie in
                 let isCurrent = movie.contentId == currentContentId
-                TVMediaCard(
-                    title: movie.title,
-                    posterUrl: movie.posterUrl ?? "",
-                    posterThumbhash: movie.posterThumbhash,
-                    mediaType: movie.type,
-                    year: movie.year,
-                    userState: movie.userState,
-                    overlayData: OverlayData.from(movie),
-                    action: { open(movie) },
-                    cardWidth: cardWidth,
-                    focusTreatment: .ring,
-                    focusBinding: $focusedItemId,
-                    focusContentId: movie.contentId,
-                    // The current film's card has no title menu, as on the
-                    // phone: the page's own actions own its personal state.
-                    contentId: isCurrent ? nil : movie.contentId,
-                    marksCurrentFilm: isCurrent
-                )
+                TVFocusContent(
+                    inputs: cardInputs,
+                    context: Film(movie: movie, isCurrent: isCurrent, libraryId: boxSet.boxSet.appLibraryId),
+                    isFocused: focusedItemId == movie.contentId
+                ) {
+                    TVMediaCard(
+                        title: movie.title,
+                        posterUrl: movie.posterUrl ?? "",
+                        posterThumbhash: movie.posterThumbhash,
+                        mediaType: movie.type,
+                        year: movie.year,
+                        userState: movie.userState,
+                        overlayData: OverlayData.from(movie),
+                        action: { open(movie) },
+                        cardWidth: cardWidth,
+                        focusTreatment: .ring,
+                        focusBinding: $focusedItemId,
+                        focusContentId: movie.contentId,
+                        // The current film's card has no title menu, as on the
+                        // phone: the page's own actions own its personal state.
+                        contentId: isCurrent ? nil : movie.contentId,
+                        marksCurrentFilm: isCurrent
+                    )
+                }
+                .equatable()
             }
             if let route {
                 SectionExploreAllCard(

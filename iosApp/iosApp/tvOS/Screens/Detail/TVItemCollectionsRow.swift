@@ -20,6 +20,9 @@ struct TVItemCollectionsRow: View {
     @FocusState private var focusedItemId: String?
     /// The card the viewer last left the row on, so coming back lands there.
     @State private var lastFocusedItemId: String?
+    /// State, because the cards' actions use only the router and the item or
+    /// collection in their context.
+    @State private var cardInputs = TVFocusInputs()
 
     /// The detail page's poster rails' size.
     private let cardWidth: CGFloat = 220
@@ -85,23 +88,26 @@ struct TVItemCollectionsRow: View {
     @ViewBuilder
     private func titles(_ items: [BrowseItem], in collection: SectionCollectionCard) -> some View {
         ForEach(items) { item in
-            TVMediaCard(
-                title: item.title,
-                posterUrl: item.posterUrl ?? "",
-                posterThumbhash: item.posterThumbhash,
-                mediaType: item.type,
-                year: item.year,
-                userState: item.userState,
-                overlayData: OverlayData.from(item),
-                // Unscoped, as the collection's page opens them: a
-                // collection's titles can live in other libraries.
-                action: { router.navigate(to: .itemDetail(browseItem: item)) },
-                cardWidth: cardWidth,
-                focusTreatment: .ring,
-                focusBinding: $focusedItemId,
-                focusContentId: item.contentId,
-                contentId: item.contentId
-            )
+            TVFocusContent(inputs: cardInputs, context: item, isFocused: focusedItemId == item.contentId) {
+                TVMediaCard(
+                    title: item.title,
+                    posterUrl: item.posterUrl ?? "",
+                    posterThumbhash: item.posterThumbhash,
+                    mediaType: item.type,
+                    year: item.year,
+                    userState: item.userState,
+                    overlayData: OverlayData.from(item),
+                    // Unscoped, as the collection's page opens them: a
+                    // collection's titles can live in other libraries.
+                    action: { router.navigate(to: .itemDetail(browseItem: item)) },
+                    cardWidth: cardWidth,
+                    focusTreatment: .ring,
+                    focusBinding: $focusedItemId,
+                    focusContentId: item.contentId,
+                    contentId: item.contentId
+                )
+            }
+            .equatable()
         }
         SectionExploreAllCard(
             size: TVMediaCard.artworkSize(cardWidth: cardWidth, aspect: .poster),
@@ -113,13 +119,16 @@ struct TVItemCollectionsRow: View {
 
     private func collections(_ cards: [SectionCollectionCard]) -> some View {
         ForEach(cards, id: \.rowKey) { card in
-            TVCollectionPosterCard(
-                collection: card.libraryCollection,
-                action: { router.navigate(to: card.route()) },
-                cardWidth: cardWidth,
-                focusBinding: $focusedItemId,
-                focusContentId: card.rowKey
-            )
+            TVFocusContent(inputs: cardInputs, context: card, isFocused: focusedItemId == card.rowKey) {
+                TVCollectionPosterCard(
+                    collection: card.libraryCollection,
+                    action: { router.navigate(to: card.route()) },
+                    cardWidth: cardWidth,
+                    focusBinding: $focusedItemId,
+                    focusContentId: card.rowKey
+                )
+            }
+            .equatable()
         }
     }
 }

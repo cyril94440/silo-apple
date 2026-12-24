@@ -17,7 +17,9 @@ struct TVAlphabetRail: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let letterInputs = TVFocusInputs()
+    /// State, because `onSelect` uses only the page's model, so the letters
+    /// survive the grid's updates, such as a new page of titles.
+    @State private var letterInputs = TVFocusInputs()
 
     private var isExpanded: Bool { focusedLetter != nil }
 

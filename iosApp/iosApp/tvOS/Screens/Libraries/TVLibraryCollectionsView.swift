@@ -26,10 +26,24 @@ struct TVLibraryCollectionsView: View {
     @State private var hasPendingFocusClaim = false
     @State private var lastShellFocusRequest = 0
     @State private var contentFocusToken = 0
+    /// State, because the cards' actions use only the router, the page's focus
+    /// relay and values in their context.
+    @State private var cardInputs = TVFocusInputs()
 
     @Environment(AppRouter.self) private var router
     @Environment(\.locale) private var locale
     @Namespace private var collectionsFocusNamespace
+
+    /// Every value a card takes from the page.
+    private struct CardContext: Equatable {
+        let collection: LibraryCollection
+        let prefersDefaultFocus: Bool
+        let focusRequest: Int
+        let movesUp: Bool
+        let libraryId: Int
+        let mediaScope: LibraryVideoScope?
+        let router: ObjectIdentifier
+    }
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -107,22 +121,37 @@ struct TVLibraryCollectionsView: View {
                         ) { index, collection in
                             let isFirstSection = section.id == firstSectionId
                             let isFirstOverall = isFirstSection && index == 0
-                            TVCollectionCard(
-                                collection: collection,
-                                prefersDefaultFocus: isFirstOverall,
-                                defaultFocusNamespace: collectionsFocusNamespace,
-                                focusRequest: isFirstOverall ? contentFocusToken : 0,
-                                onMoveUp: isFirstSection && index < columnCount ? onMoveUp : nil,
-                                action: {
-                                    router.navigate(to: .libraryCollection(
-                                        libraryId: library.id,
-                                        collectionId: collection.id,
-                                        title: collection.name,
-                                        kind: collection.kind,
-                                        mediaScope: mediaScope
-                                    ))
-                                }
-                            )
+                            let isFirstRow = isFirstSection && index < columnCount
+                            TVFocusContent(
+                                inputs: cardInputs,
+                                context: CardContext(
+                                    collection: collection,
+                                    prefersDefaultFocus: isFirstOverall,
+                                    focusRequest: isFirstOverall ? contentFocusToken : 0,
+                                    movesUp: isFirstRow && onMoveUp != nil,
+                                    libraryId: library.id,
+                                    mediaScope: mediaScope,
+                                    router: ObjectIdentifier(router)
+                                )
+                            ) {
+                                TVCollectionCard(
+                                    collection: collection,
+                                    prefersDefaultFocus: isFirstOverall,
+                                    defaultFocusNamespace: collectionsFocusNamespace,
+                                    focusRequest: isFirstOverall ? contentFocusToken : 0,
+                                    onMoveUp: isFirstRow ? onMoveUp : nil,
+                                    action: {
+                                        router.navigate(to: .libraryCollection(
+                                            libraryId: library.id,
+                                            collectionId: collection.id,
+                                            title: collection.name,
+                                            kind: collection.kind,
+                                            mediaScope: mediaScope
+                                        ))
+                                    }
+                                )
+                            }
+                            .equatable()
                         }
                         .padding(.horizontal, SiloTheme.safePadding)
                     }

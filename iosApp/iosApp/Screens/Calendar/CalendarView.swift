@@ -340,6 +340,7 @@ struct CalendarView: View {
                 CalendarDayShelf(
                     heading: viewModel.sectionHeading(for: day, locale: locale),
                     events: viewModel.events(on: day),
+                    formattingLocale: AppLanguage.formattingLocale,
                     onEventTap: { event in
                         router.navigate(to: event.detailRoute)
                     },
@@ -351,6 +352,7 @@ struct CalendarView: View {
                     focusRequest: shelfFocusRequest(for: day),
                     onFocusGained: shelfFocusHandler(for: day, proxy: proxy)
                 )
+                .equatable()
                 .id(day)
                 .padding(.bottom, shelfBottomPadding)
             }

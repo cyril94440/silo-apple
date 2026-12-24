@@ -4,9 +4,12 @@ import SwiftUI
 /// heading over a horizontal shelf of event cards, or a compact
 /// "Nothing scheduled" stub for event-less days so the week keeps its
 /// shape and day-strip taps always have a scroll target.
-struct CalendarDayShelf: View {
+struct CalendarDayShelf: View, Equatable {
     let heading: String
     let events: [CalendarEvent]
+    /// The cards' air times are formatted in it, apart from the environment's
+    /// locale, and it follows the device's 24-Hour Time setting.
+    let formattingLocale: Locale
     let onEventTap: (CalendarEvent) -> Void
     /// tvOS: route default focus to the first card on d-pad entry.
     var prefersDefaultFocusOnFirstItem: Bool = false
@@ -26,6 +29,17 @@ struct CalendarDayShelf: View {
     @State private var lastAppliedFocusRequest = 0
     private let cardInputs = TVFocusInputs()
     #endif
+
+    /// Lets a page update skip the shelves it leaves unchanged. The actions are
+    /// not compared: they use only the router, the page's state and its scroll
+    /// proxy, for a day fixed by the shelf's identity.
+    static func == (lhs: CalendarDayShelf, rhs: CalendarDayShelf) -> Bool {
+        lhs.heading == rhs.heading
+            && lhs.events == rhs.events
+            && lhs.formattingLocale == rhs.formattingLocale
+            && lhs.prefersDefaultFocusOnFirstItem == rhs.prefersDefaultFocusOnFirstItem
+            && lhs.focusRequest == rhs.focusRequest
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: rowVerticalSpacing) {

@@ -102,6 +102,11 @@ struct CalendarEventCard: View {
                         .foregroundColor(.siloBackground)
                 }
                 .padding(overlayPadding)
+                #if os(tvOS)
+                // As a separate layer, the shadow is another offscreen pass in
+                // every frame of a scroll, for every watched card on screen.
+                .drawingGroup()
+                #endif
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
 

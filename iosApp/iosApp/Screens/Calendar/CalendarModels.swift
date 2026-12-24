@@ -53,7 +53,7 @@ struct CalendarDay: Codable, Identifiable {
 
 /// A single airing/release: a movie release, an episode airing, or a
 /// season premiere placeholder (used when episode 1 has no air date yet).
-struct CalendarEvent: Codable, Identifiable {
+struct CalendarEvent: Codable, Identifiable, Equatable {
     let contentId: String
     let type: String // "movie" | "episode" | "season_premiere"
     let title: String

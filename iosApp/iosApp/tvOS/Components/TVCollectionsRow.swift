@@ -104,10 +104,11 @@ struct TVCollectionsRow: View {
             // count line, and centring would drop its poster below the others.
             LazyHStack(alignment: .top, spacing: 40) {
                 ForEach(cards, id: \.rowKey) { card in
+                    // Each card draws its own focus, so a move changes nothing
+                    // passed in here.
                     TVFocusContent(
                         inputs: cardInputs,
-                        context: CardDestination(router: ObjectIdentifier(router), scope: mediaScope),
-                        isFocused: focusedKey == card.rowKey
+                        context: CardDestination(router: ObjectIdentifier(router), scope: mediaScope)
                     ) {
                         TVCollectionPosterCard(
                             collection: card.libraryCollection,

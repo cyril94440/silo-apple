@@ -490,6 +490,8 @@ struct MediaRow: View {
             LazyHStack(alignment: HorizontalMediaRailLayout.cardAlignment, spacing: cardSpacing) {
                 ForEach(items) { item in
                     #if os(tvOS)
+                    // The caption and shadow read the row's binding, which
+                    // doesn't update them on its own below an equal card.
                     TVFocusContent(
                         inputs: cardInputs,
                         context: locale,

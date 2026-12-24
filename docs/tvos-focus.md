@@ -45,9 +45,11 @@ actionable item can be a real focus target.
   control draws its own focus appearance, and keep that appearance visually
   consistent with the platform (scale, lift, highlight).
 - Keep the focused subtree mounted and structurally stable while moving focus.
-- A row or grid that binds its cards to one `@FocusState` runs its body on
-  every move. Wrap each card in `TVFocusContent`, as `MediaRow` and
-  `TVCatalogGrid` do, so only the cards losing and gaining focus are rebuilt.
+- A row or grid that reads the `@FocusState` its cards share, or whose cards
+  read it through their binding, runs its body on every move. Let cards draw
+  focus from their own state where they can, as `TVCatalogGrid` does, so the
+  grid never reads it. Otherwise wrap each card in `TVFocusContent`, as
+  `MediaRow` does, so only the cards losing and gaining focus are rebuilt.
   Pass it everything else the card reads from the row.
 - Attach `onMoveCommand` only at intentional boundaries, and never as the only
   route across one. A Siri Remote touch-surface swipe that finds no native

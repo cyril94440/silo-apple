@@ -21,7 +21,8 @@ struct TVItemCollectionsRow: View {
     /// The card the viewer last left the row on, so coming back lands there.
     @State private var lastFocusedItemId: String?
     /// State, because the cards' actions use only the router and the item or
-    /// collection in their context.
+    /// collection in their context. The cards draw their own focus, so a move
+    /// along the row changes nothing they are given.
     @State private var cardInputs = TVFocusInputs()
 
     /// The detail page's poster rails' size.
@@ -88,7 +89,7 @@ struct TVItemCollectionsRow: View {
     @ViewBuilder
     private func titles(_ items: [BrowseItem], in collection: SectionCollectionCard) -> some View {
         ForEach(items) { item in
-            TVFocusContent(inputs: cardInputs, context: item, isFocused: focusedItemId == item.contentId) {
+            TVFocusContent(inputs: cardInputs, context: item) {
                 TVMediaCard(
                     title: item.title,
                     posterUrl: item.posterUrl ?? "",
@@ -119,7 +120,7 @@ struct TVItemCollectionsRow: View {
 
     private func collections(_ cards: [SectionCollectionCard]) -> some View {
         ForEach(cards, id: \.rowKey) { card in
-            TVFocusContent(inputs: cardInputs, context: card, isFocused: focusedItemId == card.rowKey) {
+            TVFocusContent(inputs: cardInputs, context: card) {
                 TVCollectionPosterCard(
                     collection: card.libraryCollection,
                     action: { router.navigate(to: card.route()) },

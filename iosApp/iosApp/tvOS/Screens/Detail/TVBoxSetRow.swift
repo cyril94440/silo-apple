@@ -50,10 +50,11 @@ struct TVBoxSetRow: View {
         return HStack(alignment: .top, spacing: cardSpacing) {
             ForEach(films) { movie in
                 let isCurrent = movie.contentId == currentContentId
+                // Each card draws its own focus, so a move changes nothing
+                // passed in here.
                 TVFocusContent(
                     inputs: cardInputs,
-                    context: Film(movie: movie, isCurrent: isCurrent, libraryId: boxSet.boxSet.appLibraryId),
-                    isFocused: focusedItemId == movie.contentId
+                    context: Film(movie: movie, isCurrent: isCurrent, libraryId: boxSet.boxSet.appLibraryId)
                 ) {
                     TVMediaCard(
                         title: movie.title,

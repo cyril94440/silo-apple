@@ -84,6 +84,8 @@ struct TVCatalogGrid: View {
             onRowVisibilityChange: onRowVisibilityChange
         ) { index, item in
             let prefersDefaultFocus = prefersDefaultFocusOnFirstItem && index == 0
+            // Each card draws its own focus. Reading `focusedItemId` here would
+            // rebuild every row of the grid on each move.
             TVFocusContent(
                 inputs: cardInputs,
                 context: CardContext(
@@ -94,8 +96,7 @@ struct TVCatalogGrid: View {
                     locale: locale,
                     playbackLibraryId: playbackLibraryId,
                     allowsDirectPlayback: allowsDirectPlayback
-                ),
-                isFocused: focusedItemId == item.contentId
+                )
             ) {
                 card(for: item, prefersDefaultFocus: prefersDefaultFocus)
             }

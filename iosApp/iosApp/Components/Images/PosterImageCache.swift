@@ -474,19 +474,13 @@ enum PosterImageCache {
         )
     }
 
-    /// Fetch and decode one hero backdrop and sample its tint, concurrently.
+    /// Fetch and decode one hero backdrop and sample its tint.
     /// Used by the marquee while a row-change scroll holds the visible swap:
     /// the user is waiting on exactly this image, so it runs at high priority
     /// and cancels with the caller's task.
     @MainActor
     static func warmHeroBackdrop(_ url: URL) async {
-        let request = heroBackdropRequest(for: url, priority: .high)
-        async let image: Void = {
-            guard let request else { return }
-            _ = try? await ImagePipeline.shared.image(for: request)
-        }()
-        async let tint: Void = { _ = await HeroBackdropPalette.tints(for: url) }()
-        _ = await (image, tint)
+        _ = await HeroBackdropPalette.tints(for: url, drawnWith: heroBackdropRequest(for: url, priority: .high))
     }
     #endif
 }

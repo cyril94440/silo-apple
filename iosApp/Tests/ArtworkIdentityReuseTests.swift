@@ -43,6 +43,29 @@ final class ArtworkIdentityReuseTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testTintsAreSampledFromTheDecodeTheScreenDraws() async throws {
+        let previous = ImagePipeline.shared
+        ImagePipeline.shared = ImagePipeline { $0.imageCache = ImageCache() }
+        defer { ImagePipeline.shared = previous }
+
+        let backdrop = try url("https://silo.test/api/v2/artwork/items/\(UUID().uuidString)/backdrop/w2560.r1.webp")
+        let request = try XCTUnwrap(
+            PosterImageCache.displayRequest(url: backdrop, pointSize: CGSize(width: 1229, height: 756), scale: 1)
+        )
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 9)).image { context in
+            UIColor.orange.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 16, height: 9))
+        }
+        // The only copy there is: any other request would fail.
+        ImagePipeline.shared.cache[request] = ImageContainer(image: image)
+
+        let sampled = await HeroBackdropPalette.tints(for: backdrop, drawnWith: request)
+
+        XCTAssertNotNil(sampled)
+        XCTAssertEqual(HeroBackdropPalette.cachedTints(for: backdrop), sampled)
+    }
+
     private func url(_ value: String) throws -> URL {
         try XCTUnwrap(URL(string: value))
     }

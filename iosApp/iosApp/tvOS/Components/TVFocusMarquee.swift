@@ -1007,7 +1007,7 @@ final class TVFocusMarqueeModel {
         }
         if let artwork = resolvedArtwork {
             displayedArtwork = artwork
-            sampleTintIfNeeded(for: artwork.url)
+            sampleTintIfNeeded(for: artwork)
         } else if enrichmentState.permitsFallback {
             displayedArtwork = nil
             tints = .flat(.siloBackground)
@@ -1224,8 +1224,9 @@ final class TVFocusMarqueeModel {
         ResponseCache.shared.set(fetched, for: episodesKey)
     }
 
-    private func sampleTintIfNeeded(for urlString: String?) {
-        guard let urlString, !urlString.isEmpty, let url = URL(string: urlString) else { return }
+    private func sampleTintIfNeeded(for artwork: TVHeroArtwork) {
+        let urlString = artwork.url
+        guard let url = URL(string: urlString) else { return }
         guard urlString != lastSampledTintURL else { return }
 
         lastSampledTintURL = urlString
@@ -1239,7 +1240,9 @@ final class TVFocusMarqueeModel {
         }
 
         tintTask = Task { [weak self] in
-            let sampled = await HeroBackdropPalette.tints(for: url)
+            // A framed cover is drawn at another size than a backdrop.
+            let request = artwork.coverAspect == nil ? PosterImageCache.heroBackdropRequest(for: url) : nil
+            let sampled = await HeroBackdropPalette.tints(for: url, drawnWith: request)
             guard !Task.isCancelled, let self, self.backdropURL == urlString else { return }
             guard let sampled else {
                 if self.lastSampledTintURL == urlString {

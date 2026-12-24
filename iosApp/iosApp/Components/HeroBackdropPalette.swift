@@ -7,7 +7,7 @@ import SwiftUI
 /// the rest of the scroll view.
 ///
 /// Sampling runs on a detached utility task over a tiny redraw of the
-/// 64 px palette thumbnail. Each color is nudged toward the app's dark
+/// artwork. Each color is nudged toward the app's dark
 /// theme: near-black samples stay subdued, darker midtones get a mild
 /// lift, and bright samples are darkened so the gradient never
 /// overpowers the section rows below.
@@ -103,20 +103,21 @@ enum HeroBackdropPalette {
         await tints(for: url)?.base
     }
 
-    /// Fetch and sample all three tints for the given URL.
-    static func tints(for url: URL) async -> Tints? {
-        // Downsample during decode: we only need color statistics, so a
-        // 64 px thumbnail is plenty of signal. ImageIO decodes it directly
-        // from the data, so the full w1920 backdrop is never decoded just
-        // to sample it.
-        let request = PosterImageCache.paletteSampleRequest(for: url)
+    /// Fetch and sample all the tints for the given URL.
+    ///
+    /// Pass the request the artwork is drawn with where there is one, to
+    /// sample that decode. Even a 64 px thumbnail makes ImageIO decode the
+    /// whole file, so a hero would otherwise be decoded twice.
+    static func tints(for url: URL, drawnWith request: ImageRequest? = nil) async -> Tints? {
+        // We only need color statistics, so 64 px is plenty of signal.
+        let request = request ?? PosterImageCache.paletteSampleRequest(for: url)
 
         do {
             let image = try await ImagePipeline.shared.image(for: request)
             // Detached on purpose: CPU-bound sampling runs at utility
             // priority and never on the caller's actor.
             let tints = await Task.detached(priority: .utility) {
-                sampleTints(from: image)
+                sampleTints(from: paletteThumbnail(of: image))
             }.value
             if let tints {
                 await MainActor.run { tintCache[ArtworkCacheKey.imageID(for: url)] = tints }
@@ -163,6 +164,35 @@ enum HeroBackdropPalette {
                 b: Double(bitmap[index + 2]) / 255.0
             )
         }
+    }
+
+    /// `image` at the size and quality ImageIO gives a palette thumbnail.
+    /// Shrinking a hero to the sample bitmap in one step blends its pixels
+    /// differently, enough to give some artwork another corner color.
+    private static func paletteThumbnail(of image: PlatformImage) -> PlatformImage {
+        #if canImport(UIKit)
+        guard let source = image.cgImage else { return image }
+        let factor = CGFloat(PosterImageCache.paletteSampleMaxPixelSize) / CGFloat(max(source.width, source.height))
+        guard factor < 1 else { return image }
+        let size = CGSize(
+            width: (CGFloat(source.width) * factor).rounded(.up),
+            height: (CGFloat(source.height) * factor).rounded(.up)
+        )
+        guard let context = CGContext(
+            data: nil,
+            width: Int(size.width),
+            height: Int(size.height),
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: source.colorSpace ?? CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return image }
+        context.interpolationQuality = .high
+        context.draw(source, in: CGRect(origin: .zero, size: size))
+        return context.makeImage().map(PlatformImage.init(cgImage:)) ?? image
+        #else
+        return image
+        #endif
     }
 
     private static func sampleTints(from image: PlatformImage) -> Tints? {

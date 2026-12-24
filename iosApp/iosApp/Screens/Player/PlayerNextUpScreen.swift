@@ -217,7 +217,7 @@ struct PlayerNextUpScreen: View {
                     .font(.callout)
                     .foregroundStyle(.white)
             } else {
-                Text(finishedHeadline)
+                NextUpClockText(viewModel: viewModel, text: \.nextUpFinishedHeadline)
                     .font(.headline)
                     .foregroundStyle(.white)
                     .lineLimit(2)
@@ -264,7 +264,7 @@ struct PlayerNextUpScreen: View {
     }
 
     private var eyebrow: some View {
-        Text(statusLabel)
+        NextUpClockText(viewModel: viewModel, text: \.nextUpHeading)
             .font(.system(size: eyebrowSize, weight: .semibold))
             .textCase(.uppercase)
             .foregroundStyle(.white.opacity(0.52))
@@ -353,7 +353,7 @@ struct PlayerNextUpScreen: View {
 
     private var finishedContent: some View {
         VStack(alignment: isTV ? .leading : .center, spacing: panelSpacing) {
-            Text(finishedHeadline)
+            NextUpClockText(viewModel: viewModel, text: \.nextUpFinishedHeadline)
                 .font(.system(size: titleSize, weight: .bold))
                 .foregroundStyle(.white)
                 .lineLimit(2)
@@ -701,13 +701,9 @@ struct PlayerNextUpScreen: View {
         #endif
     }
 
-    private var statusLabel: LocalizedStringResource { viewModel.nextUpHeading }
-
     private var loadingLabel: LocalizedStringResource {
         viewModel.shuffleState != nil ? .upNextPicking : .upNextFinding
     }
-
-    private var finishedHeadline: LocalizedStringResource { viewModel.nextUpFinishedHeadline }
 
     private var finishedMessage: LocalizedStringResource? {
         if viewModel.shuffleState != nil {
@@ -895,6 +891,15 @@ private struct AutoPlayToggleButtonBody: View {
             .animation(SiloTheme.springAnimation, value: isFocused)
             .animation(.easeOut(duration: SiloTheme.fastDuration), value: configuration.isPressed)
     }
+}
+
+/// Wording that changes when the end credits start, so it reads the playback
+/// clock. A view of its own keeps a tick from rebuilding the whole screen.
+private struct NextUpClockText: View {
+    let viewModel: PlayerViewModel
+    let text: KeyPath<PlayerViewModel, LocalizedStringResource>
+
+    var body: some View { Text(viewModel[keyPath: text]) }
 }
 
 private struct CountdownRing: View {

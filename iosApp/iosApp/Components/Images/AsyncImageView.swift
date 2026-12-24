@@ -47,7 +47,10 @@ struct AsyncImageView: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(tvOS)
-    @Environment(\.tvArtworkLoadingEnabled) private var artworkLoadingEnabled
+    @Environment(\.tvArtworkLoadingGate) private var artworkLoadingGate
+    /// Read only where artwork still loads, so artwork already shown doesn't
+    /// update as its row enters or leaves the viewport.
+    private var artworkLoadingEnabled: Bool { artworkLoadingGate?.isEnabled ?? true }
     #else
     private let artworkLoadingEnabled = true
     #endif
@@ -77,9 +80,6 @@ struct AsyncImageView: View {
         // over to the new one.
         loadedArtwork(drawnAt: pointSize, frame: frame)
             .onChange(of: url) { resetRetry() }
-            // A tvOS row that leaves the viewport stays mounted with loading
-            // off rather than disappearing, so treat that as leaving the screen.
-            .onChange(of: artworkLoadingEnabled) { resetRetry() }
     }
 
     @ViewBuilder
@@ -124,6 +124,9 @@ struct AsyncImageView: View {
             .id(LoadIdentity(url: url, attempt: loadAttempt))
             // The next appearance gets the full retry schedule again.
             .onDisappear(perform: resetRetry)
+            // A tvOS row that leaves the viewport stays mounted with loading
+            // off rather than disappearing, so treat that as leaving the screen.
+            .onChange(of: artworkLoadingEnabled) { resetRetry() }
         }
     }
 
@@ -313,10 +316,21 @@ private extension View {
 }
 
 #if os(tvOS)
+/// Whether a row's artwork may load. Focusable rows stay mounted offscreen;
+/// their image requests can still be cancelled independently when the row
+/// leaves the vertical viewport. An object rather than a value, so a change
+/// reaches the artwork still loading instead of the row's whole environment.
+@MainActor
+@Observable
+final class TVArtworkLoadingGate {
+    var isEnabled: Bool
+
+    init(isEnabled: Bool) { self.isEnabled = isEnabled }
+}
+
 extension EnvironmentValues {
-    /// Focusable rows stay mounted offscreen. Their image requests can still
-    /// be cancelled independently when the row leaves the vertical viewport.
-    @Entry var tvArtworkLoadingEnabled = true
+    /// Nil loads artwork wherever the view is.
+    @Entry var tvArtworkLoadingGate: TVArtworkLoadingGate? = nil
 }
 #endif
 

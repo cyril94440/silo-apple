@@ -49,37 +49,26 @@ final class AsyncImageViewRetryTests: XCTestCase {
     /// When it comes back, a poster that still fails starts its retries over
     /// instead of carrying on with the backoff its last visit spent.
     func testRowBackInViewStartsTheRetryScheduleOver() async throws {
-        let row = RowVisibility()
-        try show(VisibilityGatedArtwork(row: row, url: posterURL()))
+        let gate = TVArtworkLoadingGate(isEnabled: true)
+        try show(
+            AsyncImageView(url: posterURL(), targetSize: CGSize(width: 60, height: 90))
+                .environment(\.tvArtworkLoadingGate, gate)
+        )
         try await waitForRequests(1)
 
         // First visit: the load and its 2 s retry fail; the next retry would
         // wait 5 s.
         try await Task.sleep(for: .seconds(3))
         XCTAssertEqual(stub.requests.count, 2)
-        row.isVisible = false
+        gate.isEnabled = false
         try await Task.sleep(for: .milliseconds(500))
         let beforeReturn = stub.requests.count
-        row.isVisible = true
+        gate.isEnabled = true
 
         // Back in view: a load at once, then a retry 2 s later rather than 15 s.
         try await waitForRequests(beforeReturn + 1)
         try await Task.sleep(for: .seconds(3))
         XCTAssertEqual(stub.requests.count - beforeReturn, 2)
-    }
-
-    private final class RowVisibility: ObservableObject {
-        @Published var isVisible = true
-    }
-
-    private struct VisibilityGatedArtwork: View {
-        @ObservedObject var row: RowVisibility
-        let url: String
-
-        var body: some View {
-            AsyncImageView(url: url, targetSize: CGSize(width: 60, height: 90))
-                .environment(\.tvArtworkLoadingEnabled, row.isVisible)
-        }
     }
     #endif
 

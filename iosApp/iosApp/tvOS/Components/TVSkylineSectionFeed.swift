@@ -599,20 +599,19 @@ private struct TVSkylineArtworkVisibility: ViewModifier {
     /// Runs each time the row comes into view and returns the artwork it
     /// warmed, which is cancelled when the row leaves the viewport.
     let onVisible: () -> [CardArtwork]
-    @State private var isVisible = false
+    @State private var loadingGate = TVArtworkLoadingGate(isEnabled: false)
     @State private var warmed: [CardArtwork] = []
 
     func body(content: Content) -> some View {
         if AppleDecodeCapabilities.isAppleTVHD {
             // The lazy stack mounts nearby rows and LazyImage cancels at
-            // disappearance. Toggling the environment as each row crosses
-            // the viewport rebuilds all its images during the scroll.
+            // disappearance, so rows need no gate of their own.
             content
         } else {
             content
-                .environment(\.tvArtworkLoadingEnabled, isVisible)
+                .environment(\.tvArtworkLoadingGate, loadingGate)
                 .onScrollVisibilityChange(threshold: 0.01) { visible in
-                    isVisible = visible
+                    loadingGate.isEnabled = visible
                     if visible {
                         warmed = onVisible()
                     } else {

@@ -36,9 +36,11 @@ struct HoldSeekIndicator: View {
             }
             hint
         }
+        // Before the frame: a shadow of the whole screen is blurred at that
+        // size over every video frame.
+        .shadow(color: .black.opacity(0.6), radius: 16, y: 6)
         .padding(.top, 120)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .shadow(color: .black.opacity(0.6), radius: 16, y: 6)
     }
 
     private var chip: some View {

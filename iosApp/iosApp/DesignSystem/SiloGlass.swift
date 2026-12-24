@@ -50,7 +50,7 @@ extension View {
             // play/pause disc stays white under its dark glyph.
             self.background {
                 ZStack {
-                    shape.fill(Color(white: 0.10).opacity(0.88))
+                    shape.fill(Color.siloPlayerGlassFill)
                     if let tint { shape.fill(tint) }
                 }
             }
@@ -59,7 +59,7 @@ extension View {
         if DevicePower.isLowPowerAppleTV {
             self.background {
                 ZStack {
-                    shape.fill(Color(white: 0.10).opacity(0.88))
+                    shape.fill(Color.siloPlayerGlassFill)
                     if let tint { shape.fill(tint) }
                 }
             }
@@ -76,4 +76,9 @@ private func siloGlassConfiguration(tint: Color?, interactive: Bool) -> Glass {
     if let tint { glass = glass.tint(tint) }
     if interactive { glass = glass.interactive() }
     return glass
+}
+
+extension Color {
+    /// What `siloPlayerGlass` draws where glass over video costs too much.
+    static let siloPlayerGlassFill = Color(white: 0.10).opacity(0.88)
 }

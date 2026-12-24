@@ -54,7 +54,14 @@ struct PlayerSurfaceLayout<Surface: View, Content: View>: View {
                                 RoundedRectangle(cornerRadius: isPreview ? 8 : 0)
                                     .stroke(.white.opacity(isPreview ? 0.16 : 0), lineWidth: 1)
                             }
+                            #if os(tvOS)
+                            // A live shadow is blurred again for every video frame.
+                            .background {
+                                if isPreview { TVCardShadow(style: .playerPreview, cornerRadius: 8) }
+                            }
+                            #else
                             .shadow(color: .black.opacity(isPreview ? 0.55 : 0), radius: isPreview ? 34 : 0, y: isPreview ? 18 : 0)
+                            #endif
                             .position(x: frame.midX, y: frame.midY)
                             // Respect the original ScrollView's clipping even though
                             // the video itself is a persistent sibling of that view.

@@ -180,7 +180,9 @@ struct TVAudiobookDetailView: View {
             RoundedRectangle(cornerRadius: SiloTheme.cornerRadius, style: .continuous)
                 .stroke(Color.white.opacity(0.14), lineWidth: 1)
         )
-        .shadow(color: .black.opacity(0.65), radius: 40, x: 0, y: 24)
+        .background {
+            TVCardShadow(style: .audiobookCover, cornerRadius: SiloTheme.cornerRadius)
+        }
     }
 
     private var identity: some View {
@@ -417,18 +419,15 @@ struct TVAudiobookBackdrop: View {
                 // The square art fills the space it is offered and no more.
                 // A flexible frame around it grew to the art's square (1760pt
                 // tall on a 1080pt screen) and stretched the whole page with it.
-                Color.clear
-                    .overlay {
-                        AsyncImageView(
-                            url: posterUrl,
-                            thumbhash: thumbhash,
-                            targetSize: CGSize(width: 600, height: 600),
-                            contentMode: .fill
-                        )
-                    }
-                    .clipped()
-                    .blur(radius: 70)
-                    .opacity(0.35)
+                TVBlurredArtwork(radius: 70) {
+                    AsyncImageView(
+                        url: posterUrl,
+                        thumbhash: thumbhash,
+                        targetSize: CGSize(width: 600, height: 600),
+                        contentMode: .fill
+                    )
+                }
+                .opacity(0.35)
             }
             RadialGradient(
                 colors: [Color(red: 0.07, green: 0.25, blue: 0.235).opacity(0.9), .clear],

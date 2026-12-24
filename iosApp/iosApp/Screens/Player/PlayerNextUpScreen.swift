@@ -164,14 +164,26 @@ struct PlayerNextUpScreen: View {
     @ViewBuilder
     private var backgroundImage: some View {
         if let artwork = backgroundArtwork {
-            AsyncImageView(url: artwork.url, thumbhash: artwork.thumbhash)
-                .scaledToFill()
-                .blur(radius: 44)
+            blurredArtwork(url: artwork.url, thumbhash: artwork.thumbhash)
                 .scaleEffect(1.12)
                 .opacity(0.18)
                 .overlay(Color.black.opacity(0.78))
                 .ignoresSafeArea()
         }
+    }
+
+    private func blurredArtwork(url: String, thumbhash: String?) -> some View {
+        #if os(tvOS)
+        // The picture playing in the preview draws over this in every frame.
+        TVBlurredArtwork(radius: 44) {
+            AsyncImageView(url: url, thumbhash: thumbhash)
+        }
+        .aspectRatio(1, contentMode: .fill)
+        #else
+        AsyncImageView(url: url, thumbhash: thumbhash)
+            .scaledToFill()
+            .blur(radius: 44)
+        #endif
     }
 
     #if os(tvOS)

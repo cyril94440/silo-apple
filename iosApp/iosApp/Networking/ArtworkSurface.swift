@@ -36,7 +36,7 @@ enum ArtworkSurface: Sendable {
 
     func slots(on display: ArtworkDisplay) -> ArtworkSlotWidths {
         #if os(tvOS)
-        tvSlots
+        tvSlots(heroBackdrop: Self.tvHeroBackdropWidth(displayScale: display.scale))
         #elseif os(macOS)
         macSlots(screen: display.screenSize)
         #else
@@ -51,26 +51,31 @@ enum ArtworkSurface: Sendable {
 
     #if os(tvOS)
     /// The hero backdrop's fill width: 1344 pt for the 1229 × 756 pt hero box
-    /// (`TVBackdropArtworkLayout`). Home, For You and detail ask for the same
-    /// hero widths so opening an item reuses the hero image already cached.
-    static let tvHeroBackdropWidth = fillWidth(
-        TVBackdropArtworkLayout.artworkSize(forViewportWidth: TVBackdropArtworkLayout.viewportWidth)
-    )
+    /// (`TVBackdropArtworkLayout`), less on a 4K TV, where the hero is decoded
+    /// at 1.6x. The full 2688 px is just past the server's widest variant, so
+    /// the server would answer with the 4K original: over twice the pixels to
+    /// download and decode, for the same picture on screen. Home, For You and
+    /// detail ask for the same hero widths so opening an item reuses the hero
+    /// image already cached.
+    static func tvHeroBackdropWidth(displayScale: CGFloat) -> CGFloat {
+        fillWidth(TVBackdropArtworkLayout.artworkSize(forViewportWidth: TVBackdropArtworkLayout.viewportWidth))
+            * TVBackdropArtworkLayout.decodeScale(forDisplayScale: displayScale) / displayScale
+    }
 
     /// Every title logo decodes into the Home marquee's logo box
     /// (`PosterImageCache.titleLogoPointBox`), so every surface asks for its width.
     static let tvTitleLogoWidth: CGFloat = SiloTheme.Skyline.marqueeLogoMaxWidth
 
-    private var tvSlots: ArtworkSlotWidths {
+    private func tvSlots(heroBackdrop: CGFloat) -> ArtworkSlotWidths {
         switch self {
         case .home, .shelves:
             // Row posters (176 pt) get `medium`; landscape cards draw the
             // hero backdrop.
-            ArtworkSlotWidths(imageSize: "medium", backdrop: Self.tvHeroBackdropWidth, logo: Self.tvTitleLogoWidth)
+            ArtworkSlotWidths(imageSize: "medium", backdrop: heroBackdrop, logo: Self.tvTitleLogoWidth)
         case .detail:
             // The poster is drawn only as an audiobook's 460 pt cover.
             ArtworkSlotWidths(
-                poster: 460, backdrop: Self.tvHeroBackdropWidth, logo: Self.tvTitleLogoWidth,
+                poster: 460, backdrop: heroBackdrop, logo: Self.tvTitleLogoWidth,
                 photo: TVDetailCastRail.photoSize.width
             )
         case .episodes:
@@ -79,12 +84,12 @@ enum ArtworkSurface: Sendable {
         // backdrop seeds the detail hero while it loads, and the player's
         // backdrop hint, so it must be the URL detail asks for.
         case .similar:
-            ArtworkSlotWidths(poster: 220, backdrop: Self.tvHeroBackdropWidth)
+            ArtworkSlotWidths(poster: 220, backdrop: heroBackdrop)
         case .cards:
             // The Browse grid's card.
-            ArtworkSlotWidths(poster: 260, backdrop: Self.tvHeroBackdropWidth)
+            ArtworkSlotWidths(poster: 260, backdrop: heroBackdrop)
         case .lists:
-            ArtworkSlotWidths(poster: SiloTheme.Skyline.densePosterCardWidth, backdrop: Self.tvHeroBackdropWidth)
+            ArtworkSlotWidths(poster: SiloTheme.Skyline.densePosterCardWidth, backdrop: heroBackdrop)
         case .seasons:
             // tvOS season lists draw no artwork; the Watch Party room shows a
             // season poster at the Browse card's size. Its lobby preview takes

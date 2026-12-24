@@ -520,6 +520,8 @@ struct TVDetailActionRow<PlaybackSelectors: View, MoreMenu: View>: View {
     @State private var didResetInitialPlayFocus = false
     @State private var initialFocusSeasonKey: String?
     @State private var initialPlayFocusTask: Task<Void, Never>?
+    /// Where focus was when it left the row. Writing it on every move would
+    /// run the row's body a second time per press.
     @State private var lastFocusedAction: TVDetailAction = .play
     @State private var disabledActions: Set<TVDetailAction> = []
     @State private var ratingEditor = TVRatingEditor()
@@ -638,10 +640,10 @@ struct TVDetailActionRow<PlaybackSelectors: View, MoreMenu: View>: View {
         // else Play, instead of whichever control sits above the season
         // pill or card the focus came from.
         .defaultFocus($focusedAction, entryAction, priority: .userInitiated)
-        .onChange(of: focusedAction) { _, action in
+        .onChange(of: focusedAction) { oldAction, action in
             if action == .play { TVFrameHitchMonitor.mark("play focused") }
             warmPlayStart(focused: action == .play)
-            if let action { lastFocusedAction = action }
+            if action == nil, let oldAction { lastFocusedAction = oldAction }
             if action != .rating { ratingEditor.focusLost() }
         }
         .onChange(of: playTarget) { warmPlayStart(focused: focusedAction == .play) }
@@ -768,7 +770,7 @@ struct TVDetailActionRow<PlaybackSelectors: View, MoreMenu: View>: View {
     /// Play is hidden or disabled (the Series hero's air date or Requested
     /// for a gap card).
     private var entryAction: TVDetailAction {
-        var action = lastFocusedAction
+        var action = focusedAction ?? lastFocusedAction
         if action == .startOver, onStartOver == nil { action = .play }
         if action == .rating, rating == nil { action = .play }
         if disabledActions.contains(action) { action = .play }

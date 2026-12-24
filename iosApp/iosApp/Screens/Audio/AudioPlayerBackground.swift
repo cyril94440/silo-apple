@@ -68,7 +68,7 @@ struct AudioPlayerBackground: View {
         let a = Float(sin(phase / 11.0))
         let b = Float(cos(phase / 17.0))
 
-        return MeshGradient(
+        let gradient = MeshGradient(
             width: 3,
             height: 3,
             points: [
@@ -82,9 +82,32 @@ struct AudioPlayerBackground: View {
                 palette.corners[2], blend(2, 3), palette.corners[3],
             ]
         )
+        #if os(tvOS)
+        return gradient.modifier(TVOnePixelPerPoint())
+        #else
+        return gradient
+        #endif
     }
 
     private func blend(_ first: Int, _ second: Int) -> Color {
         palette.corners[first].mix(with: palette.corners[second], by: 0.5)
     }
 }
+
+#if os(tvOS)
+/// Renders the full-screen gradient at one pixel per point and enlarges it.
+/// It is redrawn 30 times a second for as long as a book plays, and at 4K
+/// this draws a quarter of the pixels for the same smooth picture.
+private struct TVOnePixelPerPoint: ViewModifier {
+    @Environment(\.displayScale) private var displayScale
+
+    func body(content: Content) -> some View {
+        GeometryReader { geometry in
+            content
+                .frame(width: geometry.size.width / displayScale, height: geometry.size.height / displayScale)
+                .drawingGroup(opaque: true)
+                .scaleEffect(displayScale, anchor: .topLeading)
+        }
+    }
+}
+#endif

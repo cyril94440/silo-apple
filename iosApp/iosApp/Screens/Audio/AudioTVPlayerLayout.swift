@@ -12,7 +12,7 @@ struct TVPlayerLayout: View {
         HStack(alignment: .center, spacing: 90) {
             AudioCoverArtView(urlString: player.posterUrl, cornerRadius: 24)
                 .frame(width: 620)
-                .shadow(color: .black.opacity(0.55), radius: 40, y: 20)
+                .background { TVCardShadow(style: .audioPlayerCover, cornerRadius: 24) }
 
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 10) {

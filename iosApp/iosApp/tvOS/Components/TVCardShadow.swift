@@ -21,6 +21,8 @@ struct TVCardShadow: View {
         static let focusedThumbnail = Style(opacity: 0.5, radius: 20, y: 10)
         /// Under the cover on an audiobook's page.
         static let audiobookCover = Style(opacity: 0.65, radius: 40, y: 24)
+        /// Under the cover in the audiobook player.
+        static let audioPlayerCover = Style(opacity: 0.55, radius: 40, y: 20)
         /// Under the picture shrunk into the Next Up preview.
         static let playerPreview = Style(opacity: 0.55, radius: 34, y: 18)
     }

@@ -281,16 +281,7 @@ struct PlayerView: View {
                         // session (so the capture view keeps focus), so this chip
                         // is the sole source of visual feedback until Select
                         // commits or Menu cancels.
-                        if viewModel.isHoldSeeking {
-                            HoldSeekIndicator(
-                                rate: viewModel.holdSeekRate,
-                                previewTime: viewModel.scrubPreviewTime,
-                                duration: viewModel.duration,
-                                previewImage: viewModel.scrubPreviewImage
-                            )
-                            .transition(.opacity)
-                            .allowsHitTesting(false)
-                        }
+                        PlayerHoldSeekLayer(viewModel: viewModel)
                         #else
                         // The full controls overlay (and its close button) only
                         // mounts once the load shows its first frame, so a
@@ -1184,6 +1175,27 @@ private struct PlayerSubtitleLayer: View {
         )
     }
 }
+
+#if os(tvOS)
+/// Hold-seek chip. It reads the preview position, so seek ticks re-render
+/// this layer rather than the player shell.
+private struct PlayerHoldSeekLayer: View {
+    let viewModel: PlayerViewModel
+
+    var body: some View {
+        if viewModel.isHoldSeeking {
+            HoldSeekIndicator(
+                rate: viewModel.holdSeekRate,
+                previewTime: viewModel.scrubPreviewTime,
+                duration: viewModel.duration,
+                previewImage: viewModel.scrubPreviewImage
+            )
+            .transition(.opacity)
+            .allowsHitTesting(false)
+        }
+    }
+}
+#endif
 
 private struct RemotePlayerObserver: ViewModifier {
     let viewModel: PlayerViewModel

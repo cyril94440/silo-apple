@@ -934,6 +934,7 @@ struct TVMainTabView: View {
             onPanelFocusChanged: { handlePanelFocusChanged($0) },
             onExitToContent: { exitPanelToContent() }
         )
+        .equatable()
     }
 
     private func forYouPanel(isActive: Bool) -> some View {
@@ -948,6 +949,7 @@ struct TVMainTabView: View {
             onFavorites: { closePanel(then: { navigateFromBar(.favorites) }) },
             onRecommendations: { closePanel(then: { selectRoot(.recommendations) }) }
         )
+        .equatable()
     }
 
     private func profilePanel(isActive: Bool) -> some View {
@@ -982,6 +984,7 @@ struct TVMainTabView: View {
                 })
             }
         )
+        .equatable()
         // Profiles added or removed elsewhere change the profile row. A
         // phone's remote playback lists its own profile, not the account's.
         .task(id: isActive) {

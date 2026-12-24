@@ -1138,6 +1138,15 @@ struct TVForYouDropdown: View {
     }
 }
 
+/// Compared without its closures, as `TVCascadeSelector` is.
+extension TVForYouDropdown: Equatable {
+    static func == (lhs: TVForYouDropdown, rhs: TVForYouDropdown) -> Bool {
+        lhs.entersPanel == rhs.entersPanel
+            && lhs.focusEntryGeneration == rhs.focusEntryGeneration
+            && lhs.focusEntryRetry == rhs.focusEntryRetry
+    }
+}
+
 private struct TVDropdownBoundaryMoveHandler: ViewModifier {
     let onMoveUp: (() -> Void)?
     let onMoveDown: (() -> Void)?
@@ -1287,6 +1296,22 @@ struct TVProfileDropdown: View {
             .fill(Color.siloDivider)
             .frame(height: 1)
             .padding(.horizontal, 12)
+    }
+}
+
+/// Compared without its closures, as `TVCascadeSelector` is.
+extension TVProfileDropdown: Equatable {
+    static func == (lhs: TVProfileDropdown, rhs: TVProfileDropdown) -> Bool {
+        lhs.profileName == rhs.profileName
+            && lhs.avatar == rhs.avatar
+            && lhs.avatarImageUrl == rhs.avatarImageUrl
+            && lhs.serverHost == rhs.serverHost
+            && lhs.entersPanel == rhs.entersPanel
+            && lhs.focusEntryGeneration == rhs.focusEntryGeneration
+            && lhs.focusEntryRetry == rhs.focusEntryRetry
+            && lhs.showsRequests == rhs.showsRequests
+            && lhs.showsWatchParty == rhs.showsWatchParty
+            && lhs.profileRow == rhs.profileRow
     }
 }
 

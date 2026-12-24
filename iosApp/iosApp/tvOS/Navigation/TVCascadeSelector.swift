@@ -536,6 +536,21 @@ struct TVCascadeSelector: View {
     }
 }
 
+/// The shell rebuilds the closures in every update, so only the values the menu
+/// draws and enters from are compared: closed menus then skip the bar's focus
+/// moves. Entering a menu changes `entersPanel`, which renews its closures.
+extension TVCascadeSelector: Equatable {
+    static func == (lhs: TVCascadeSelector, rhs: TVCascadeSelector) -> Bool {
+        lhs.type == rhs.type
+            && lhs.libraries == rhs.libraries
+            && lhs.currentScopeId == rhs.currentScopeId
+            && lhs.entersPanel == rhs.entersPanel
+            && lhs.acceptsFocus == rhs.acceptsFocus
+            && lhs.focusEntryGeneration == rhs.focusEntryGeneration
+            && lhs.focusEntryRetry == rhs.focusEntryRetry
+    }
+}
+
 // MARK: - Row labels
 
 /// Level-1 library row (§5.3): icon — name — trailing glyph. Inverts to

@@ -73,10 +73,7 @@ struct EpisodeThumbCard: View {
     #if os(tvOS)
     private static let captionSpacing: CGFloat = 14
 
-    @FocusState private var standaloneFocused: Bool
     @State private var isMenuOpen = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     #endif
 
     var body: some View {
@@ -95,7 +92,7 @@ struct EpisodeThumbCard: View {
                 cardHeight: cardHeight,
                 focusedItemId: focusedItemId,
                 itemId: item.contentId,
-                standaloneFocused: $standaloneFocused,
+                standaloneFocused: nil,
                 isMenuOpen: isMenuOpen,
                 spacing: Self.captionSpacing
             )
@@ -379,31 +376,21 @@ struct EpisodeThumbCard: View {
         .applyCardFocus(
             focusedItemId,
             itemId: item.contentId,
-            standaloneBinding: $standaloneFocused
+            standaloneBinding: nil
         )
         .applyPlayPauseAction(playAction)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityDescription)
 
         if AppleDecodeCapabilities.isAppleTVHD {
-            // The button style already marks focus. Reading the row's focus
-            // here for a second shadow rebuilt every thumbnail and its menu.
+            // The button style already marks focus.
             withMenu(button)
         } else {
-            let focused = isMenuOpen
-                || (focusedItemId.map { $0.wrappedValue == item.contentId } ?? standaloneFocused)
-            withMenu(button
-                .background {
-                    ZStack {
-                        TVCardShadow(style: .thumbnail, cornerRadius: SiloTheme.stillCornerRadius)
-                            .opacity(focused ? 0 : 1)
-                        TVCardShadow(style: .focusedThumbnail, cornerRadius: SiloTheme.stillCornerRadius)
-                            .opacity(focused ? 1 : 0)
-                    }
-                    // The button style lifts the card inside this background.
-                    .scaleEffect(focused && !reduceMotion ? TVCardOutlineButtonStyle.scale : 1)
-                }
-                .animation(.easeOut(duration: SiloTheme.fastDuration), value: focused))
+            withMenu(button.modifier(TVThumbnailFocusShadow(
+                focusedItemId: focusedItemId,
+                itemId: item.contentId,
+                isMenuOpen: isMenuOpen
+            )))
         }
     }
     #endif
@@ -458,3 +445,33 @@ struct EpisodeThumbCard: View {
         #endif
     }
 }
+
+#if os(tvOS)
+/// The thumbnail's shadow, at rest and focused. Reads the row's focus apart
+/// from the card, whose body would otherwise run again for every thumbnail in
+/// the row, menu included, on each focus move.
+private struct TVThumbnailFocusShadow: ViewModifier {
+    let focusedItemId: FocusState<String?>.Binding?
+    let itemId: String
+    /// The card's long-press menu is open and has the focus.
+    let isMenuOpen: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let focused = isMenuOpen || focusedItemId?.wrappedValue == itemId
+        content
+            .background {
+                ZStack {
+                    TVCardShadow(style: .thumbnail, cornerRadius: SiloTheme.stillCornerRadius)
+                        .opacity(focused ? 0 : 1)
+                    TVCardShadow(style: .focusedThumbnail, cornerRadius: SiloTheme.stillCornerRadius)
+                        .opacity(focused ? 1 : 0)
+                }
+                // The button style lifts the card inside this background.
+                .scaleEffect(focused && !reduceMotion ? TVCardOutlineButtonStyle.scale : 1)
+            }
+            .animation(.easeOut(duration: SiloTheme.fastDuration), value: focused)
+    }
+}
+#endif

@@ -256,23 +256,24 @@ struct TVItemDetailLoadingView: View {
     }
 
     private var audiobookCover: some View {
-        Group {
+        let size = TVAudiobookDetailView.coverSize
+        return Group {
             if let url = nonEmpty(seed?.posterUrl) {
                 AsyncImageView(
                     url: url,
                     thumbhash: seed?.posterThumbhash,
-                    targetSize: CGSize(width: 460, height: 460),
+                    targetSize: size,
                     contentMode: .fill
                 )
             } else {
                 placeholder(
-                    width: 460,
-                    height: 460,
+                    width: size.width,
+                    height: size.height,
                     cornerRadius: SiloTheme.cornerRadius
                 )
             }
         }
-        .frame(width: 460, height: 460)
+        .frame(width: size.width, height: size.height)
         .clipShape(
             RoundedRectangle(
                 cornerRadius: SiloTheme.cornerRadius,

@@ -173,7 +173,15 @@ struct AudioScrubberSection: View {
                         height: trackHeight
                     )
 
-                chapterTicks(width: geo.size.width)
+                if player.duration > 0 {
+                    AudioChapterTicks(
+                        chapters: player.chapters,
+                        duration: player.duration,
+                        width: geo.size.width,
+                        height: trackHeight
+                    )
+                    .equatable()
+                }
             }
             .frame(maxHeight: .infinity, alignment: .center)
             #if !os(tvOS)
@@ -186,26 +194,9 @@ struct AudioScrubberSection: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: trackHeight)
     }
 
-    /// The first chapter opens the book, so it gets no tick mark.
-    private var tickedChapters: ArraySlice<AudioPlaybackChapter> {
-        player.chapters.dropFirst()
-    }
-
-    @ViewBuilder
-    private func chapterTicks(width: CGFloat) -> some View {
-        if player.duration > 0 {
-            ForEach(tickedChapters) { chapter in
-                Rectangle()
-                    .fill(.black.opacity(0.45))
-                    .frame(width: 1.5, height: trackHeight)
-                    .offset(x: width * (chapter.startSeconds / player.duration))
-            }
-        }
-    }
-
     #if !os(tvOS)
     private var chapterTickTimes: [Double] {
-        tickedChapters.map(\.startSeconds)
+        AudioChapterTicks.ticked(player.chapters).map(\.startSeconds)
     }
 
     private func scrubGesture(trackWidth: CGFloat) -> some Gesture {
@@ -223,6 +214,31 @@ struct AudioScrubberSection: View {
             }
     }
     #endif
+}
+
+/// The chapter marks on the track. A view of its own because playback time
+/// doesn't move them: clock ticks leave them alone.
+private struct AudioChapterTicks: View, Equatable {
+    let chapters: [AudioPlaybackChapter]
+    let duration: Double
+    let width: CGFloat
+    let height: CGFloat
+
+    /// The first chapter opens the book, so it gets no tick mark.
+    static func ticked(_ chapters: [AudioPlaybackChapter]) -> ArraySlice<AudioPlaybackChapter> {
+        chapters.dropFirst()
+    }
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            ForEach(Self.ticked(chapters)) { chapter in
+                Rectangle()
+                    .fill(.black.opacity(0.45))
+                    .frame(width: 1.5, height: height)
+                    .offset(x: width * (chapter.startSeconds / duration))
+            }
+        }
+    }
 }
 
 #if os(tvOS)

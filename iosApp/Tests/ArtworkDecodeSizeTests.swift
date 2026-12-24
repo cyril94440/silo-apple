@@ -19,6 +19,15 @@ final class ArtworkDecodeSizeTests: XCTestCase {
         XCTAssertLessThan(decode.height, drawn.height * 1.27)
     }
 
+    #if os(tvOS)
+    /// The audiobook page's blurred backdrop shares its cover's decode. The
+    /// backdrop is drawn at a quarter of the screen and scaled up.
+    func testAudiobookCoverDecodeCoversItsBackdrop() throws {
+        let decode = try XCTUnwrap(PosterImageCache.decodePixelSize(forPointSize: TVAudiobookDetailView.coverSize, scale: 2))
+        XCTAssertGreaterThanOrEqual(decode.width, 1920 / 4 * 2)
+    }
+    #endif
+
     func testEmptyLayoutHasNoDecode() {
         XCTAssertNil(PosterImageCache.decodePixelSize(forPointSize: .zero, scale: 2))
     }

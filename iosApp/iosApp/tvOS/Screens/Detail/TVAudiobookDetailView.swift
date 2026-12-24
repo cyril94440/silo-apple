@@ -33,7 +33,8 @@ struct TVAudiobookDetailView: View {
     @FocusState private var focusedAction: Action?
     @FocusState private var focusedSection: TVAudiobookDetailSections.Section?
     /// The action focus returns to when the viewer comes back up from the
-    /// sections.
+    /// sections, stored as focus leaves the row: writing it on every move ran
+    /// the page's body a second time per press.
     @State private var lastFocusedAction: Action = .primary
     @State private var showChapters = false
     @State private var didClaimInitialActionFocus = false
@@ -43,6 +44,9 @@ struct TVAudiobookDetailView: View {
     /// enough that the About heading and its first lines show beneath it.
     /// The loading frame uses it too, so the loaded page does not jump.
     static let heroHeight: CGFloat = 860
+    /// The cover, here and on the loading page. The blurred backdrop loads its
+    /// art at this size too, so one decode serves both.
+    static let coverSize = CGSize(width: 460, height: 460)
 
     private enum Action: Hashable { case primary, chapters, startOver, favorite, finished }
 
@@ -169,12 +173,12 @@ struct TVAudiobookDetailView: View {
         AsyncImageView(
             url: detail.posterUrl ?? "",
             thumbhash: detail.posterThumbhash,
-            targetSize: CGSize(width: 460, height: 460),
+            targetSize: Self.coverSize,
             contentMode: .fill,
             placeholderStyle: .artwork,
             placeholderSymbol: ArtworkPlaceholderSymbol.audiobook
         )
-        .frame(width: 460, height: 460)
+        .frame(width: Self.coverSize.width, height: Self.coverSize.height)
         .clipShape(RoundedRectangle(cornerRadius: SiloTheme.cornerRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: SiloTheme.cornerRadius, style: .continuous)
@@ -386,16 +390,17 @@ struct TVAudiobookDetailView: View {
             )
             .focused($focusedAction, equals: .finished)
         }
-        .onChange(of: focusedAction) { _, action in
-            if let action { lastFocusedAction = action }
+        .onChange(of: focusedAction) { oldAction, action in
+            if action == nil, let oldAction { lastFocusedAction = oldAction }
         }
     }
 
     private var reentryAction: Action {
-        switch lastFocusedAction {
+        let action = focusedAction ?? lastFocusedAction
+        return switch action {
         case .chapters where !model.showsChapters: .primary
         case .startOver where model.resumePosition == nil: .primary
-        default: lastFocusedAction
+        default: action
         }
     }
 
@@ -423,7 +428,7 @@ struct TVAudiobookBackdrop: View {
                     AsyncImageView(
                         url: posterUrl,
                         thumbhash: thumbhash,
-                        targetSize: CGSize(width: 600, height: 600),
+                        targetSize: TVAudiobookDetailView.coverSize,
                         contentMode: .fill
                     )
                 }

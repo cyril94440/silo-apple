@@ -6,6 +6,18 @@ import SwiftUI
 struct StartupSplashView: View {
     private static let displayDuration: Duration = .seconds(4)
 
+    /// The frame from which every layer is shown and holds still. The rest of
+    /// the splash is the same picture, so it is not drawn again.
+    private static let settledFrame: Double = StartupSplashAnimation.layers
+        .flatMap { layer -> [Double] in
+            let settled = [layer.position, layer.scale].compactMap { track -> Double? in
+                guard let lastMove = track.lastIndex(where: { $0.v != track.last?.v }) else { return nil }
+                return track[lastMove + 1].t
+            }
+            return settled + [layer.inPoint]
+        }
+        .max() ?? 0
+
     let onFinished: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -50,7 +62,7 @@ struct StartupSplashView: View {
     }
 
     private func frame(at date: Date) -> Double {
-        let last = Double(StartupSplashAnimation.frameCount - 1)
+        let last = Self.settledFrame
         if reduceMotion { return last }
         guard let startDate else { return 0 }
         let elapsed = date.timeIntervalSince(startDate)

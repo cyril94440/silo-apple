@@ -434,9 +434,11 @@ final class ServerRegistry {
     @discardableResult
     func mergeDuplicateServers(preferring preferredId: String? = nil, whileRunning: Bool = false) -> [String: String] {
         var survivors: [String: String] = [:]
-        let saved = (try? accounts.accounts()) ?? []
+        let candidates = duplicateServerCandidates(preferring: preferredId)
+        // Reading the accounts goes to the keychain, and duplicates are rare.
+        let saved = candidates.isEmpty ? [] : (try? accounts.accounts()) ?? []
         let accountInUse = whileRunning ? AccountScope.current?.localAccountId : nil
-        for (dropped, survivor) in duplicateServerCandidates(preferring: preferredId)
+        for (dropped, survivor) in candidates
         where ServerMerge.cachedProof(dropped.id, survivor.id, accounts: saved) == .proven
             && merge(dropped, into: survivor, deferringAccount: accountInUse) {
             survivors[dropped.id] = survivor.id
@@ -482,9 +484,11 @@ final class ServerRegistry {
         guard !provingDuplicateServers else { return }
         provingDuplicateServers = true
         defer { provingDuplicateServers = false }
+        let candidates = duplicateServerCandidates()
+        guard !candidates.isEmpty else { return }
         let saved = (try? accounts.accounts()) ?? []
         var proved = false
-        for (dropped, survivor) in duplicateServerCandidates()
+        for (dropped, survivor) in candidates
         where ServerMerge.cachedProof(dropped.id, survivor.id, accounts: saved) == nil {
             let sessions = saved.filter { $0.serverId == dropped.id || $0.serverId == survivor.id }
                 .map { "\($0.localAccountId):\($0.epoch?.uuidString ?? "")" }.sorted()

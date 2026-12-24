@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// A profile as Silo last saw it in an account, cached so the profile picker
 /// can draw it without reaching the server. Display only.
@@ -210,14 +211,25 @@ struct AccountSelection: Codable, Equatable, Sendable {
     /// `resolvingMergedServers` is off.
     static func load(from defaults: SharedDefaults, resolvingMergedServers: Bool = true) -> AccountSelection? {
         guard let data = defaults.data(forKey: SharedStorage.activeAccountKey),
-              let selection = try? JSONDecoder().decode(AccountSelection.self, from: data),
-              Account.isValidServerId(selection.serverId),
-              Account.isValidLocalAccountId(selection.localAccountId) else { return nil }
+              let selection = decoded(from: data) else { return nil }
         guard resolvingMergedServers else { return selection }
         return AccountSelection(
             serverId: MergedServerIds.survivor(of: selection.serverId) ?? selection.serverId,
             localAccountId: MergedAccountIds.kept(for: selection.localAccountId) ?? selection.localAccountId
         )
+    }
+
+    /// The last selection decoded and the bytes it came from. Views read the
+    /// selection many times per update, and it changes only on a switch.
+    private static let lastDecoded = Mutex<(data: Data, selection: AccountSelection)?>(nil)
+
+    private static func decoded(from data: Data) -> AccountSelection? {
+        if let last = lastDecoded.withLock({ $0 }), last.data == data { return last.selection }
+        guard let selection = try? JSONDecoder().decode(AccountSelection.self, from: data),
+              Account.isValidServerId(selection.serverId),
+              Account.isValidLocalAccountId(selection.localAccountId) else { return nil }
+        lastDecoded.withLock { $0 = (data, selection) }
+        return selection
     }
 }
 

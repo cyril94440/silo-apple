@@ -148,11 +148,7 @@ struct TVMediaCard: View {
                         cornerRadius: SiloTheme.cornerRadius
                     )
                 }
-                .buttonStyle(TVCardFocusButtonStyle(
-                    unfocusedShadowOpacity: 0,
-                    unfocusedShadowRadius: 0,
-                    unfocusedShadowY: 0
-                ))
+                .buttonStyle(TVCardFocusButtonStyle(liftCornerRadius: SiloTheme.cornerRadius))
             )
         }
     }

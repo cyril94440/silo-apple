@@ -9,6 +9,9 @@ struct TVCardFocusButtonStyle: ButtonStyle {
     var unfocusedShadowOpacity: Double = 0.3
     var unfocusedShadowRadius: CGFloat = 8
     var unfocusedShadowY: CGFloat = 4
+    /// Set for a solid, rounded card without a resting shadow: focus fades in
+    /// a `TVCardShadow` instead of tracing one from the scaling card.
+    var liftCornerRadius: CGFloat? = nil
 
     func makeBody(configuration: Configuration) -> some View {
         TVCardFocusButtonStyleBody(
@@ -19,7 +22,8 @@ struct TVCardFocusButtonStyle: ButtonStyle {
             focusedShadowY: focusedShadowY,
             unfocusedShadowOpacity: unfocusedShadowOpacity,
             unfocusedShadowRadius: unfocusedShadowRadius,
-            unfocusedShadowY: unfocusedShadowY
+            unfocusedShadowY: unfocusedShadowY,
+            liftCornerRadius: liftCornerRadius
         )
     }
 }
@@ -33,6 +37,7 @@ private struct TVCardFocusButtonStyleBody: View {
     let unfocusedShadowOpacity: Double
     let unfocusedShadowRadius: CGFloat
     let unfocusedShadowY: CGFloat
+    let liftCornerRadius: CGFloat?
 
     @Environment(\.isFocused) private var hasFocus
     @Environment(\.isTVMenuOpen) private var isMenuOpen
@@ -41,16 +46,30 @@ private struct TVCardFocusButtonStyleBody: View {
     private var isFocused: Bool { hasFocus || isMenuOpen }
 
     var body: some View {
-        configuration.label
-            .scaleEffect(currentScale)
-            .shadow(
-                color: .black.opacity(isFocused ? focusedShadowOpacity : unfocusedShadowOpacity),
-                radius: isFocused ? focusedShadowRadius : unfocusedShadowRadius,
-                y: isFocused ? focusedShadowY : unfocusedShadowY
-            )
+        shadowedLabel
             .focusEffectDisabled()
             .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
             .animation(.easeOut(duration: SiloTheme.fastDuration), value: configuration.isPressed)
+    }
+
+    @ViewBuilder
+    private var shadowedLabel: some View {
+        if let liftCornerRadius {
+            configuration.label
+                .background {
+                    TVCardShadow(style: .lift, cornerRadius: liftCornerRadius)
+                        .opacity(isFocused ? 1 : 0)
+                }
+                .scaleEffect(currentScale)
+        } else {
+            configuration.label
+                .scaleEffect(currentScale)
+                .shadow(
+                    color: .black.opacity(isFocused ? focusedShadowOpacity : unfocusedShadowOpacity),
+                    radius: isFocused ? focusedShadowRadius : unfocusedShadowRadius,
+                    y: isFocused ? focusedShadowY : unfocusedShadowY
+                )
+        }
     }
 
     private var currentScale: CGFloat {

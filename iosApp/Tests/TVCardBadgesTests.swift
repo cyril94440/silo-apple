@@ -27,11 +27,30 @@ final class TVCardBadgesTests: XCTestCase {
         XCTAssertNil(badges.image(for: key(size, otherLocale)))
     }
 
-    private func key(_ posterSize: CardPosterSize, _ locale: Locale) -> TVCardBadges.Key {
+    /// A card showing live badges changes to their image once it is drawn. One
+    /// with nothing to draw doesn't wait for an image that never comes.
+    func testACardIsHandedItsImageOnceDrawn() async throws {
+        let size = UICustomizationPreferences.shared.cardPresentation.posterSize
+        let locale = AppLanguagePreferences.shared.locale
+        let badges = TVCardBadges.shared
+        let waiting = key(size, locale, width: 361)
+        XCTAssertNil(badges.image(for: waiting))
+
+        async let first = badges.drawnImage(for: waiting)
+        async let second = badges.drawnImage(for: waiting)
+        let images = await [first, second]
+        let drawn = try XCTUnwrap(badges.image(for: waiting))
+        XCTAssertTrue(images.allSatisfy { $0 === drawn })
+
+        let empty = await badges.drawnImage(for: key(size, locale, played: false))
+        XCTAssertNil(empty)
+    }
+
+    private func key(_ posterSize: CardPosterSize, _ locale: Locale, played: Bool = true, width: CGFloat = 360) -> TVCardBadges.Key {
         TVCardBadges.Key(
-            data: nil, played: true, episodesLeft: nil,
+            data: nil, played: played, episodesLeft: nil,
             prefs: CardOverlayPrefs(version: 2, preset: .vibrant, order: [], items: [:]),
-            variant: .wide, hasProgressBar: false, width: 360, height: 202,
+            variant: .wide, hasProgressBar: false, width: width, height: 202,
             posterSize: posterSize, scale: 1, locale: locale
         )
     }

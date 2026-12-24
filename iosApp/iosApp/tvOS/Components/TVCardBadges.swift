@@ -59,6 +59,8 @@ final class TVCardBadges {
 
     private let images = NSCache<CacheKey, UIImage>()
     private var waiting: [Key] = []
+    /// Cards showing live badges until their image is drawn.
+    private var watching: [Key: [UUID: AsyncStream<UIImage>.Continuation]] = [:]
     private var drawing: Task<Void, Never>?
 
     private init() { images.totalCostLimit = Self.memoryLimit }
@@ -66,6 +68,21 @@ final class TVCardBadges {
     func image(for key: Key) -> UIImage? {
         guard !UIAccessibility.isBoldTextEnabled else { return nil }
         return images.object(forKey: CacheKey(key))
+    }
+
+    /// Has the layer drawn, and returns its image once it is. Nil if there is
+    /// nothing to draw, or the caller is cancelled first.
+    func drawnImage(for key: Key) async -> UIImage? {
+        prepare([key])
+        guard waiting.contains(key) else { return image(for: key) }
+        let id = UUID()
+        let (images, continuation) = AsyncStream.makeStream(of: UIImage.self)
+        watching[key, default: [:]][id] = continuation
+        defer {
+            watching[key]?[id] = nil
+            if watching[key]?.isEmpty == true { watching[key] = nil }
+        }
+        return await images.first { _ in true }
     }
 
     /// Draws the layers that aren't ready yet, in order, between frames.
@@ -169,20 +186,22 @@ final class TVCardBadges {
         renderer.scale = key.scale
         guard let image = renderer.uiImage, let bitmap = image.cgImage else { return }
         images.setObject(image, forKey: CacheKey(key), cost: bitmap.bytesPerRow * bitmap.height)
+        watching[key]?.values.forEach { $0.yield(image) }
     }
 }
 
 /// A card's badge layer: its prepared image, or the badges themselves.
 ///
-/// A card that starts with live badges keeps them until it is next rebuilt.
-/// They're flattened, so a frame costs the same either way, and the work of
-/// laying them out is already done.
+/// A card that starts with live badges changes to the image once it is drawn.
+/// They look the same and cost the GPU the same, but live badges are up to a
+/// third of the views SwiftUI goes over whenever the row scrolls or focus moves.
 struct TVCardBadgeLayer: View {
     let overlays: CardOverlays
     let size: CGSize
 
     @Environment(\.locale) private var locale
     @Environment(\.displayScale) private var displayScale
+    @State private var drawn: (key: TVCardBadges.Key, image: UIImage)?
 
     var body: some View {
         let key = TVCardBadges.Key(
@@ -198,14 +217,17 @@ struct TVCardBadgeLayer: View {
             scale: displayScale,
             locale: locale
         )
-        if let image = TVCardBadges.shared.image(for: key) {
+        let drawnImage = drawn.flatMap { $0.key == key ? $0.image : nil }
+        if let image = drawnImage ?? TVCardBadges.shared.image(for: key) {
             Image(uiImage: image)
         } else {
             overlays.layers
                 // As separate layers, each badge's shadow is another offscreen
                 // pass in every frame, for every card on screen.
                 .drawingGroup()
-                .onChange(of: key, initial: true) { _, key in TVCardBadges.shared.prepare([key]) }
+                .task(id: key) {
+                    if let image = await TVCardBadges.shared.drawnImage(for: key) { drawn = (key, image) }
+                }
         }
     }
 }
